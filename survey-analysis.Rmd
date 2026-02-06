@@ -1,0 +1,374 @@
+---
+title: "Seafood Community Dinners Survey Analysis"
+author: "Sydney Rilum"
+date: "2026-02-04"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(tidyverse)
+library(here)
+library(janitor)
+```
+
+# Load & Clean Data from Surveys 1 and 3
+
+## Survey 1
+i.e., Pre-Community Dinner survey
+
+```{r, message = FALSE}
+pre_survey_raw <- read_csv(here("data/Seafood Community Dinner Survey_Part 1.csv")) %>% 
+  clean_names() 
+
+pre_survey <- pre_survey_raw %>% 
+  # remove rows 1 & 2
+  slice(-1, -2)  %>%
+  # remove unnecessary columns
+  select(-c("start_date":"finished",
+            "response_id":"user_language")) %>% 
+  rename("survey1_date" = "recorded_date",
+         "zip_code" = "qid1",
+         "previously_attended_CSU_seafood_events" = "qid4",
+         "reason_for_attending" = "qid5",
+         "reason_for_attending_other" = "qid5_6_text",
+         "amount_seafood_in_last_year" = "qid6",
+         "typically_buy_seafood_from" = "qid7",
+         "typically_buy_seafood_from_other" = "qid7_6_text",
+         "location_of_seafood_purchase" = "q8",
+         "seafood_consumption_description" = "qid9",
+         "seafood_consumption_description_other" = "qid9_4_text",
+         "#1_obstacle_eating_seafood" = "qid11",
+         "#2_obstacle_eating_seafood" = "x31",
+         "#1_motivation_cook_unfamiliar_seafood" = "qid12",
+         "#2_motivation_cook_unfamiliar_seafood" = "x33",
+         "cultural_personal_connection_seafood" = "qid10",
+         "A_pre 'I can explain what farming food in the ocean is to others.'" = "x1",
+         "B_pre 'I can explain what the term 'sustainable seafood' means.'" = "x2",
+         "C_pre 'I am confident in my ability to select seafood.'" = "x3",
+         "D_pre 'I am confident in my ability to safely store seafood.'" = "x4",
+         "E_pre 'I am confident in my ability to prepare and cook seafood.'" = "x5")
+```
+
+## Survey 2
+i.e., Post-Community Dinner Survey
+
+```{r, message = FALSE}
+post_survey1_raw <- read_csv(here("data/Seafood Community Dinner Survey_Part 2.csv")) %>% 
+  clean_names() 
+
+post_survey1 <- post_survey1_raw %>% 
+  # remove rows 1 & 2
+  slice(-1, -2)  %>%
+  # remove unnecessary columns
+  select(-c("start_date":"finished",
+            "response_id":"user_language")) %>% 
+  rename("survey2_date" = "recorded_date",
+         "date_of_community_dinner_attended" = "qid4",
+         "A_post1 'I can explain what farming food in the ocean is to others.'" = "qid13_1",
+         "B_post1 'I can explain what the term 'sustainable seafood' means.'" = "qid13_2",
+         "C_post1 'I am confident in my ability to select seafood.'" = "qid13_3",
+         "D_post1 'I am confident in my ability to safely store seafood.'" = "qid13_4",
+         "E_post1 'I am confident in my ability to prepare and cook seafood.'" = "qid13_5",
+         "anticipated_change_in_seafood_purchase_habits" = "qid14",
+         "top2_most_helpful_part_of_community_dinner" = "qid15",
+         "top2_most_helpful_part_of_community_dinner_other" = "qid15_6_text",
+         "overall_rating_of_community_dinner" = "qid16",
+         "overall_rating_of_community_dinner_explaination" = "qid17")
+```
+
+## Survey 3
+i.e., 2 Week Post-Community Dinner Survey
+
+```{r, message = FALSE}
+post_survey2_raw <- read_csv(here("data/Seafood Community Dinner Survey_Part 3.csv")) %>% 
+  clean_names() 
+
+post_survey2 <- post_survey2_raw %>% 
+  # remove rows 1-3
+  slice(-1, -2, -3) %>%
+  # remove unnecessary columns
+  select(-c("start_date":"finished",
+            "response_id":"user_language")) %>% 
+  rename("survey3_date" = "recorded_date",
+         "A_post2 'I can explain what farming food in the ocean is to others.'" = "qid13_1",
+         "B_post2 'I can explain what the term 'sustainable seafood' means.'" = "qid13_2",
+         "C_post2 'I am confident in my ability to select seafood.'" = "qid13_3",
+         "D_post2 'I am confident in my ability to safely store seafood.'" = "qid13_4",
+         "E_post2 'I am confident in my ability to prepare and cook seafood.'" = "qid13_5",
+         "change_in_seafood_purchasing_habit" = "qid14",
+         "change_in_seafood_purchasing_habit_other" = "qid14_6_text",
+         "top2_helpful_aspects_from_event" = "qid15",
+         "top2_helpful_aspects_from_event_other" = "qid15_6_text",
+         "comments" = "qid17")
+```
+
+# Combine datasets using anonymous ID columns
+
+```{r}
+# check column data class type
+#summary(survey1)
+
+# make ID entries all lowercase 
+pre_survey$qid3_4 <- tolower(pre_survey$qid3_4)
+post_survey1$qid3_5 <- tolower(post_survey1$qid3_5)
+post_survey2$qid3_5 <- tolower(post_survey2$qid3_5)
+
+# make an ID column, combining two unique identifier columns
+pre_survey <- pre_survey %>% 
+  unite("id","qid3_4","qid3_6", sep = "")
+
+post_survey1 <- post_survey1 %>% 
+  unite("id","qid3_5","qid3_6", sep = "")
+
+post_survey2 <- post_survey2 %>% 
+  unite("id","qid3_5","qid3_6", sep = "")
+```
+
+```{r}
+# join all three datasets
+surveys <- full_join(pre_survey, post_survey1, by = "id")
+
+combined_surveys <- full_join(surveys, post_survey2, by = "id")
+```
+
+# Survey Data Analysis
+
+## Q1 - Survey 1&2: 'Please check the box that best describes how much you agree with each statement..." BEFORE & AFTER 
+
+```{r}
+## Compare statements pre and post Seafood Community Dinner
+pre_and_post_responses_only <- combined_surveys %>% 
+  drop_na("survey1_date",
+          "survey2_date")
+```
+
+```{#r}
+ggplot(pre_survey, aes(x = "#times_eaten_seafood_in_last_year")) +
+  geom_bar() +
+  labs(title = "Counts of Each Category",
+       x = "Category",
+       y = "Count") +
+  theme_minimal()
+```
+
+
+
+How many people responded to survey 1 from second event (april 2025)???
+
+
+
+
+
+
+
+
+
+## Q2 - Survey 1: "What is the MOST IMPORTANT reason you are coming to the Seafood Community Dinner? Please select one."
+DONE
+```{#r}
+# alternative method to calculate counts
+
+# view unique responses
+unique(pre_survey$reason_for_attending)
+
+# 1. Create a frequency table
+reason_table <- table(pre_survey$reason_for_attending)
+
+# 2. Convert the table to a dataframe
+reason_df <- as.data.frame(reason_table)
+
+# Rename columns for clarity (optional)
+names(reason_df) <- c("Reason", "Count")
+
+# sort in descending order of counts
+reason_df <- reason_df %>% 
+  #arrange(desc(Count)) %>% 
+  mutate(Reason = fct_reorder(Reason, desc(Count), .desc = TRUE))
+
+# View the new counts dataframe
+print(reason_df)
+```
+
+```{r}
+# count unique responses of "reasons for attending"
+count_reasons <- pre_survey %>% 
+  count(reason_for_attending,
+        name = "Count") 
+
+# count total number of responses
+total_responses_presurvey <- nrow(pre_survey)
+
+# add new column, calculate percentage
+count_reasons <- count_reasons %>%
+  mutate(Percent = round(Count / total_responses_presurvey * 100, 1))
+```
+
+```{r}
+# graph it
+ggplot(count_reasons, 
+       aes(x = fct_reorder(reason_for_attending, Count),
+           y = Count,
+           label = Percent)) +
+  geom_col(fill = "#5ba9a7") +
+  geom_text(aes(label = paste0(Percent, "%")),
+            hjust = -.1) +
+  labs(title = "Top reason for attending the Seafood Community Dinner",
+       x = NULL,
+       y = "# of Responses") +
+  coord_flip(clip = "off") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  theme_minimal()
+
+# export graph as png file
+ggsave(here("figures", "top_reason_for_attending.png"),
+       width = 10,
+       height = 5,
+       units = "in",
+       bg = "white")
+```
+
+
+## Q3 - Survey 1: "How often have you eaten seafood in the last year?"
+DONE
+
+```{r}
+# count unique responses of "amount times eaten seafood in last year"
+count_consumption <- pre_survey %>% 
+  count(amount_seafood_in_last_year,
+        name = "Count")
+
+# count total number of responses
+total_responses_presurvey <- nrow(pre_survey)
+
+# add new column, calculate percentage
+count_consumption <- count_consumption %>%
+  mutate(Percent = round(Count / total_responses_presurvey * 100, 1))
+```
+
+```{r}
+# specify order of categories
+count_consumption$amount_seafood_in_last_year <- 
+  factor(count_consumption$amount_seafood_in_last_year,
+         levels = c("Daily",
+                    "2 or more times per week",
+                    "Once a week",
+                    "1-3 times per month",
+                    "Less than once a month",
+                    "Never"))
+
+# graph it
+ggplot(count_consumption, 
+       aes(x = amount_seafood_in_last_year, 
+           y = Count, 
+           label = Percent)) +
+  geom_col(fill = "steelblue") +
+  geom_text(aes(label = paste0(Percent, "%")),
+            hjust = -.1) +
+  labs(title = "How often have you eaten seafood in the last year?",
+       x = NULL,
+       y = "# of Responses") +
+  coord_flip(clip = "off") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  theme_minimal()
+
+# export graph as png file
+ggsave(here("figures", "seafood_consumption_frequency.png"),
+       width = 10,
+       height = 5,
+       units = "in",
+       bg = "white")
+```
+
+
+## Q4 - Survey 1: "Please describe any cultural or other personal connections you have to seafood."
+DONE
+
+```{r}
+# view unique responses
+unique(pre_survey$cultural_personal_connection_seafood)
+
+# 1. Create a frequency table
+connections_table <- table(pre_survey$cultural_personal_connection_seafood)
+
+# 2. Convert the table to a dataframe
+connections_df <- as.data.frame(connections_table)
+
+# Rename columns for clarity (optional)
+names(connections_df) <- c("Cultural or Personal Connections to Seafood", "test")
+
+connections_df <- connections_df %>% 
+  select(-test)
+
+# View the new counts dataframe
+print(connections_df)
+```
+
+## Q5 - Survey 2: "As a result of what you’ve learned at the Seafood Community Dinner, how do you anticipate your seafood purchasing habits might change? Please select all that apply."
+three answer options:
+- I'm interested in buying more seafood
+- I'm interested in buying more local sustainable seafood
+- I don't anticipate this will change my seafood purchasing habits
+
+DONE
+
+```{r}
+# split the comma-separated answers into rows, so that each response is its own row
+long_data_purchase_habits <- post_survey1 %>%
+  select(survey2_date, id, anticipated_change_in_seafood_purchase_habits) %>%
+  separate_rows(anticipated_change_in_seafood_purchase_habits, sep = ",") %>%
+  mutate(anticipated_change_in_seafood_purchase_habits = str_trim(anticipated_change_in_seafood_purchase_habits))
+
+# count responses
+count_purchase_habits <- long_data_purchase_habits %>% 
+  count(anticipated_change_in_seafood_purchase_habits,
+        name = "Count") %>% 
+  # re-code & rename response categories
+  mutate(response_short = case_when(
+    anticipated_change_in_seafood_purchase_habits == 
+      "I’m interested in buying more seafood" ~ "Buy more seafood",
+    anticipated_change_in_seafood_purchase_habits == 
+      "I’m interested in buying more local sustainable seafood" ~ "Buy local & sustainable seafood",
+    anticipated_change_in_seafood_purchase_habits == 
+      "I don’t anticipate this will change my seafood purchasing habits" ~ "No change",
+    TRUE ~ anticipated_change_in_seafood_purchase_habits))
+
+# count number of responses
+total_responses <- nrow(long_data_purchase_habits)
+
+# calculate percentage
+count_purchase_habits <- count_purchase_habits %>%
+  mutate(Percent = round(Count / total_responses * 100, 1))
+```
+
+```{r}
+# graph it
+ggplot(count_purchase_habits, 
+       # order bars from most to least selected
+       aes(x = fct_reorder(response_short, Count), 
+           y = Count,
+           label = Percent)) +
+  geom_col(fill = "#e2a88d") +
+  geom_text(aes(label = paste0(Percent, "%")),
+            hjust = -.1) +
+  # prevent text from being chopped at the panel edge
+  coord_flip(clip = "off") +
+  # add ~15% extra space on right side of graph
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  labs(
+    title = "Anticipated Change in Seafood Purchasing Habits",
+    x = NULL,
+    y = "# of Responses") +
+  theme_minimal()
+
+# export graph as png file
+ggsave(here("figures", "change_in_seafood_purchases.png"),
+       width = 8,
+       height = 5,
+       units = "in",
+       bg = "white")
+```
+
+
+
