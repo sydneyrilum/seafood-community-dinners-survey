@@ -133,15 +133,38 @@ surveys <- full_join(pre_survey, post_survey1, by = "id")
 combined_surveys <- full_join(surveys, post_survey2, by = "id")
 ```
 
+```{r}
+# clean up "date_of_community_dinner_attended" column
+combined_surveys <- combined_surveys %>% 
+  mutate(date_of_community_dinner_attended = 
+           case_when(
+             # if string starts with "11", replace with correctly formatted date
+             str_detect(date_of_community_dinner_attended, "^11") ~ "11/09/2024",
+             str_detect(date_of_community_dinner_attended, "^4") ~ "04/12/2025",
+             TRUE ~ date_of_community_dinner_attended))
+```
+
+
 # Survey Data Analysis
 
 ## Q1 - Survey 1&2: 'Please check the box that best describes how much you agree with each statement..." BEFORE & AFTER 
 
+How many people responded to survey 1 from second event (April 2025)???
+
+5 diff graphs, 1 per statement, 5 bars for likert scale
+
+units of # of responses
+different colors for each dinners
+
+
 ```{r}
 ## Compare statements pre and post Seafood Community Dinner
 pre_and_post_responses_only <- combined_surveys %>% 
+  # only keep responses that took both survey 1 and 2
   drop_na("survey1_date",
-          "survey2_date")
+          "survey2_date") %>% 
+  select(-(zip_code:cultural_personal_connection_seafood)) %>% 
+  select(-)
 ```
 
 ```{#r}
@@ -152,15 +175,6 @@ ggplot(pre_survey, aes(x = "#times_eaten_seafood_in_last_year")) +
        y = "Count") +
   theme_minimal()
 ```
-
-
-
-How many people responded to survey 1 from second event (april 2025)???
-
-
-
-
-
 
 
 
@@ -217,16 +231,21 @@ ggplot(count_reasons,
   labs(title = "Top reason for attending the Seafood Community Dinner",
        x = NULL,
        y = "# of Responses") +
+  scale_x_discrete(labels = function(x) stringr::str_wrap(x, width = 27)) +
   coord_flip(clip = "off") +
   scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
-  theme_minimal()
+  theme_minimal() +
+  theme(panel.grid.major.x = element_line(color = "grey50", linewidth = 0.4),
+        panel.grid.minor.x = element_line(color = "grey70", linewidth = 0.4),
+        axis.text.y = element_text(size = 11,
+                                   hjust = 0))
 
 # export graph as png file
 ggsave(here("figures", "top_reason_for_attending.png"),
        width = 10,
        height = 5,
-       units = "in",
-       bg = "white")
+       units = "in")
+       #bg = "white")
 ```
 
 
@@ -271,19 +290,29 @@ ggplot(count_consumption,
        y = "# of Responses") +
   coord_flip(clip = "off") +
   scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
-  theme_minimal()
+  theme_minimal() +
+  theme(panel.grid.major.x = element_line(color = "grey50", linewidth = 0.4),
+        panel.grid.minor.x = element_line(color = "grey70", linewidth = 0.4),
+        axis.text.y = element_text(size = 11))
 
 # export graph as png file
 ggsave(here("figures", "seafood_consumption_frequency.png"),
        width = 10,
        height = 5,
-       units = "in",
-       bg = "white")
+       units = "in")
+       #bg = "white")
 ```
 
 
 ## Q4 - Survey 1: "Please describe any cultural or other personal connections you have to seafood."
 DONE
+
+SEND AMALIA - a few quotes
+
+- "When I was a child my grandfather would bring lobster home from his trips to Nevis and Saint Kitts. I have always loved watching my mom and grandmother prepare them for us."
+- [In] "Louisiana, we ate seafood every Friday"
+- "The most delicious seafood I’ve had has been when I can get it freshly caught from the coasts of Mexico. I have good memories of those times and my family doesn’t tend to consume much of it in the US because it’s not of the same quality."
+- "Being from Maryland we had a bit more access to fresh and local seafood coming from the bay at relatively cheaper prices. Even though the cost of living is higher here I feel like seafood is significantly more expensive."
 
 ```{r}
 # view unique responses
@@ -303,6 +332,8 @@ connections_df <- connections_df %>%
 
 # View the new counts dataframe
 print(connections_df)
+
+# 24 responses
 ```
 
 ## Q5 - Survey 2: "As a result of what you’ve learned at the Seafood Community Dinner, how do you anticipate your seafood purchasing habits might change? Please select all that apply."
@@ -336,10 +367,15 @@ count_purchase_habits <- long_data_purchase_habits %>%
 
 # count number of responses
 total_responses <- nrow(long_data_purchase_habits)
+total_responses
 
-# calculate percentage
+# count number of people
+total_people <- nrow(post_survey1)
+total_people
+
+# calculate percentage using number of people (not number of total responses)
 count_purchase_habits <- count_purchase_habits %>%
-  mutate(Percent = round(Count / total_responses * 100, 1))
+  mutate(Percent = round(Count / total_people * 100, 1))
 ```
 
 ```{r}
@@ -349,7 +385,7 @@ ggplot(count_purchase_habits,
        aes(x = fct_reorder(response_short, Count), 
            y = Count,
            label = Percent)) +
-  geom_col(fill = "#e2a88d") +
+  geom_col(fill = "#2499cc") +
   geom_text(aes(label = paste0(Percent, "%")),
             hjust = -.1) +
   # prevent text from being chopped at the panel edge
@@ -360,14 +396,17 @@ ggplot(count_purchase_habits,
     title = "Anticipated Change in Seafood Purchasing Habits",
     x = NULL,
     y = "# of Responses") +
-  theme_minimal()
+  theme_minimal() +
+  theme(panel.grid.major.x = element_line(color = "grey50", linewidth = 0.4),
+        panel.grid.minor.x = element_line(color = "grey70", linewidth = 0.4),
+        axis.text.y = element_text(size = 11))
 
 # export graph as png file
 ggsave(here("figures", "change_in_seafood_purchases.png"),
-       width = 8,
+       width = 10,
        height = 5,
-       units = "in",
-       bg = "white")
+       units = "in")
+       #bg = "white")
 ```
 
 
