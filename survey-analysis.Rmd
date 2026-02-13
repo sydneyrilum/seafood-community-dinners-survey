@@ -11,6 +11,7 @@ knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
 library(here)
 library(janitor)
+library(scales)
 ```
 
 # Load & Clean Data from Surveys 1 and 3
@@ -44,11 +45,11 @@ pre_survey <- pre_survey_raw %>%
          "#1_motivation_cook_unfamiliar_seafood" = "qid12",
          "#2_motivation_cook_unfamiliar_seafood" = "x33",
          "cultural_personal_connection_seafood" = "qid10",
-         "A_pre 'I can explain what farming food in the ocean is to others.'" = "x1",
-         "B_pre 'I can explain what the term 'sustainable seafood' means.'" = "x2",
-         "C_pre 'I am confident in my ability to select seafood.'" = "x3",
-         "D_pre 'I am confident in my ability to safely store seafood.'" = "x4",
-         "E_pre 'I am confident in my ability to prepare and cook seafood.'" = "x5")
+         "pre 'I can explain what farming food in the ocean is to others.'" = "x1",
+         "pre 'I can explain what the term 'sustainable seafood' means.'" = "x2",
+         "pre 'I am confident in my ability to select seafood.'" = "x3",
+         "pre 'I am confident in my ability to safely store seafood.'" = "x4",
+         "pre 'I am confident in my ability to prepare and cook seafood.'" = "x5")
 ```
 
 ## Survey 2
@@ -66,11 +67,11 @@ post_survey1 <- post_survey1_raw %>%
             "response_id":"user_language")) %>% 
   rename("survey2_date" = "recorded_date",
          "date_of_community_dinner_attended" = "qid4",
-         "A_post1 'I can explain what farming food in the ocean is to others.'" = "qid13_1",
-         "B_post1 'I can explain what the term 'sustainable seafood' means.'" = "qid13_2",
-         "C_post1 'I am confident in my ability to select seafood.'" = "qid13_3",
-         "D_post1 'I am confident in my ability to safely store seafood.'" = "qid13_4",
-         "E_post1 'I am confident in my ability to prepare and cook seafood.'" = "qid13_5",
+         "post 'I can explain what farming food in the ocean is to others.'" = "qid13_1",
+         "post 'I can explain what the term 'sustainable seafood' means.'" = "qid13_2",
+         "post 'I am confident in my ability to select seafood.'" = "qid13_3",
+         "post 'I am confident in my ability to safely store seafood.'" = "qid13_4",
+         "post 'I am confident in my ability to prepare and cook seafood.'" = "qid13_5",
          "anticipated_change_in_seafood_purchase_habits" = "qid14",
          "top2_most_helpful_part_of_community_dinner" = "qid15",
          "top2_most_helpful_part_of_community_dinner_other" = "qid15_6_text",
@@ -92,11 +93,11 @@ post_survey2 <- post_survey2_raw %>%
   select(-c("start_date":"finished",
             "response_id":"user_language")) %>% 
   rename("survey3_date" = "recorded_date",
-         "A_post2 'I can explain what farming food in the ocean is to others.'" = "qid13_1",
-         "B_post2 'I can explain what the term 'sustainable seafood' means.'" = "qid13_2",
-         "C_post2 'I am confident in my ability to select seafood.'" = "qid13_3",
-         "D_post2 'I am confident in my ability to safely store seafood.'" = "qid13_4",
-         "E_post2 'I am confident in my ability to prepare and cook seafood.'" = "qid13_5",
+         "post2 'I can explain what farming food in the ocean is to others.'" = "qid13_1",
+         "post2 'I can explain what the term 'sustainable seafood' means.'" = "qid13_2",
+         "post2 'I am confident in my ability to select seafood.'" = "qid13_3",
+         "post2 'I am confident in my ability to safely store seafood.'" = "qid13_4",
+         "post2 'I am confident in my ability to prepare and cook seafood.'" = "qid13_5",
          "change_in_seafood_purchasing_habit" = "qid14",
          "change_in_seafood_purchasing_habit_other" = "qid14_6_text",
          "top2_helpful_aspects_from_event" = "qid15",
@@ -160,23 +161,200 @@ different colors for each dinners
 ```{r}
 ## Compare statements pre and post Seafood Community Dinner
 pre_and_post_responses_only <- combined_surveys %>% 
-  # only keep responses that took both survey 1 and 2
-  drop_na("survey1_date",
-          "survey2_date") %>% 
-  select(-(zip_code:cultural_personal_connection_seafood)) %>% 
-  select(-)
+  #drop_na("survey1_date", "survey2_date") %>% # only keep responses that took both survey 1 and 2
+  select(-(zip_code:cultural_personal_connection_seafood), 
+         -survey1_date, 
+         -id, 
+         -survey2_date,
+         -(anticipated_change_in_seafood_purchase_habits:comments)) %>% 
+  relocate(date_of_community_dinner_attended) #%>% 
+  # remove rows where any survey response is NA
+  #filter(if_all(-date_of_community_dinner_attended, ~ !is.na(.)))
 ```
 
+```{r}
+# make sure Likert scale is ordered
+likert_levels <- c("Strongly Disagree",
+                   "Somewhat Disagree",
+                   "Neutral",
+                   "Somewhat Agree",
+                   "Strongly Agree")
+
+# put dataframe in long format
+long_df <- pre_and_post_responses_only %>%
+  pivot_longer(cols = -date_of_community_dinner_attended,
+               names_to = "question",
+               values_to = "response") %>% 
+  # splice question column into two
+  separate(question, 
+           into = c("question_id", "question_text"),
+           sep = " ", # splice at the first space in string
+           extra = "merge",
+           remove = TRUE) %>% 
+  # order the question_id choices to Pre (1st) and Post (2nd)
+  mutate(question_id = factor(question_id, levels = c("pre", "post")),
+         response = factor(response, levels = likert_levels),
+         date_of_community_dinner_attended = factor(date_of_community_dinner_attended)) %>% 
+  # remove NA responses
+  filter(!is.na(response))
+```
+
+```{r}
+# graph it
+ggplot(long_df, aes(x = response, fill = question_id)) +
+  # put pre- and post- bars side by side
+  geom_bar(position = "dodge") +
+  # make one graph per statement
+  facet_wrap(~ question_text, ncol = 3) +
+  labs(x = NULL,
+       y = "Count",
+       fill = "") +
+  theme_minimal() +
+  theme(strip.text = element_text(size = 11, face = "bold"),
+        axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+```{r}
+# now graph using percentage instead of counts on y-axis
+ggplot(long_df, aes(x = response, fill = question_id)) +
+  # put pre- and post- bars side by side, calculate percent / proportion
+  geom_bar(aes(y = after_stat(prop), group = question_id),
+           position = "dodge") +
+  scale_y_continuous(labels = scales::percent) +
+  # make one graph per statement
+  facet_wrap(~ question_text, ncol = 3,
+             labeller = label_wrap_gen(width = 26)) +
+  labs(x = NULL,
+       y = "Percent",
+       fill = "") +
+  theme_minimal() +
+  theme(strip.text = element_text(size = 11, face = "bold"),
+        axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+alternate version of above... USE THIS ONE!!
+```{r}
+ggplot(long_df, aes(x = response, fill = question_id)) +
+  # put pre- and post- bars side by side, calculate percent / proportion
+  geom_bar(aes(y = after_stat(prop), group = question_id),
+           position = position_dodge2(width = 0.9,
+                                      preserve = "single")) + # prevents a stretched bar if no count in pre or post for a likert scale selection
+  scale_y_continuous(labels = scales::percent) +
+  scale_x_discrete(labels = function(x) str_wrap(x, width = 12),
+                   expand = expansion(add = 0.6)) +
+  scale_fill_manual(values = c(
+    "pre"  = "#a7d5eb",
+    "post" = "#3167a1")) +
+  # make one graph per statement
+  facet_wrap(~ question_text, ncol = 3) +
+             #labeller = label_wrap_gen(width = 27)) +
+  labs(x = NULL,
+       y = "Percent",
+       fill = "") +
+  theme_minimal() +
+  theme(
+    strip.text = element_text(size = 11),
+    axis.text.x = element_text(angle = 0, hjust = 0.5),
+    legend.position = "bottom",
+    panel.grid.major.y = element_line(color = "grey70"),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank(),
+    plot.background  = element_rect(fill = "transparent", color = NA),
+    panel.background = element_rect(fill = "transparent", color = NA))
+
+# export graph as png file
+ggsave(here("figures", "before_after_statements.png"),
+       width = 14,
+       height = 8,
+       units = "in",
+       bg = "transparent")
+```
+
+making a diff. version for Amalia, with only 3 statements
+
+```{r}
+# new dataframe that filters out 2 statements
+long_df2 <- long_df %>% 
+  filter(question_text != "'I am confident in my ability to select seafood.'",
+         question_text != "'I can explain what the term 'sustainable seafood' means.'")
+
+ggplot(long_df2, aes(x = response, fill = question_id)) +
+  # put pre- and post- bars side by side, calculate percent / proportion
+  geom_bar(aes(y = after_stat(prop), group = question_id),
+           position = position_dodge2(width = 0.9,
+                                      preserve = "single")) + # prevents a stretched bar if no count in pre or post for a likert scale selection
+  scale_y_continuous(labels = scales::percent) +
+  scale_x_discrete(labels = function(x) str_wrap(x, width = 12),
+                   expand = expansion(add = 0.6)) +
+  scale_fill_manual(values = c(
+    "pre"  = "#a7d5eb",
+    "post" = "#3167a1")) +
+  # make one graph per statement
+  facet_wrap(~ question_text, ncol = 3,
+             labeller = label_wrap_gen(width = 35)) +
+  labs(x = NULL,
+       y = "Percent",
+       fill = "") +
+  theme_minimal() +
+  theme(
+    strip.text = element_text(size = 13),
+    axis.text.x = element_text(angle = 0, hjust = 0.5),
+    legend.position = "bottom",
+    panel.grid.major.y = element_line(color = "grey70"),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank(),
+    plot.background  = element_rect(fill = "transparent", color = NA),
+    panel.background = element_rect(fill = "transparent", color = NA),
+    panel.spacing = unit(1.5, "lines"))
+
+# export graph as png file
+ggsave(here("figures", "before_after_statements3.png"),
+       width = 12,
+       height = 5,
+       units = "in",
+       bg = "transparent")
+```
+
+
+
+still need to try and get this to work...
 ```{#r}
-ggplot(pre_survey, aes(x = "#times_eaten_seafood_in_last_year")) +
-  geom_bar() +
-  labs(title = "Counts of Each Category",
-       x = "Category",
-       y = "Count") +
-  theme_minimal()
+# now try to add another grouping variable... date of community dinner attended
+
+date_col <- "date_of_community_dinner_attended"
+
+# 1) Summarize counts by question_text, question_id, response, and date
+summary_df <- long_df %>%
+  filter(!is.na(response)) %>%
+  group_by(question_text, question_id, response, !!sym(date_col)) %>%
+  summarise(n = n(), .groups = "drop") %>%
+  # total respondents per question_text x question_id (for computing bar height proportions)
+  group_by(question_text, question_id) %>%
+  mutate(total_q_qid = sum(n)) %>%
+  ungroup() %>%
+  # proportion of the whole question_text x question_id group
+  mutate(prop = n / total_q_qid)
+
+# 2) Plot: stacked by date, side-by-side (dodge) for pre/post
+ggplot(summary_df,
+       aes(x = factor(response, levels = likert_levels),
+           y = prop,
+           fill = !!sym(date_col),
+           group = question_id)) +
+  geom_col(position = position_dodge(width = 0.9), 
+           width = 0.8, 
+           color = "black", 
+           size = 0.15) +
+  facet_wrap(~ question_text, ncol = 3) +
+  scale_y_continuous(labels = percent_format(accuracy = 1)) +
+  labs(x = NULL, 
+       y = "Percent", 
+       fill = "Dinner Date") +
+  theme_minimal() +
+  theme(strip.text = element_text(size = 11, face = "bold"),
+        axis.text.x = element_text(angle = 45, hjust = 1))
+
 ```
-
-
 
 
 ## Q2 - Survey 1: "What is the MOST IMPORTANT reason you are coming to the Seafood Community Dinner? Please select one."
@@ -300,7 +478,6 @@ ggsave(here("figures", "seafood_consumption_frequency.png"),
        width = 10,
        height = 5,
        units = "in")
-       #bg = "white")
 ```
 
 
