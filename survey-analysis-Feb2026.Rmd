@@ -20,7 +20,7 @@ library(scales)
 i.e., Pre-Community Dinner survey
 
 ```{r, message = FALSE}
-pre_survey_raw <- read_csv(here("data/Seafood Community Dinner Survey_Part 1.csv")) %>% 
+pre_survey_raw <- read_csv(here("data/feb2026/Seafood Community Dinner Survey_Part 1.csv")) %>% 
   clean_names() 
 
 pre_survey <- pre_survey_raw %>% 
@@ -56,7 +56,7 @@ pre_survey <- pre_survey_raw %>%
 i.e., Post-Community Dinner Survey
 
 ```{r, message = FALSE}
-post_survey1_raw <- read_csv(here("data/Seafood Community Dinner Survey_Part 2.csv")) %>% 
+post_survey1_raw <- read_csv(here("data/feb2026/Seafood Community Dinner Survey_Part 2.csv")) %>% 
   clean_names() 
 
 post_survey1 <- post_survey1_raw %>% 
@@ -83,7 +83,7 @@ post_survey1 <- post_survey1_raw %>%
 i.e., 2 Week Post-Community Dinner Survey
 
 ```{r, message = FALSE}
-post_survey2_raw <- read_csv(here("data/Seafood Community Dinner Survey_Part 3.csv")) %>% 
+post_survey2_raw <- read_csv(here("data/feb2026/Seafood Community Dinner Survey_Part 3.csv")) %>% 
   clean_names() 
 
 post_survey2 <- post_survey2_raw %>% 
