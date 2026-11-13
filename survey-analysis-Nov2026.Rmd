@@ -183,18 +183,737 @@ combined_surveys <- combined_surveys %>%
 
 179 rows - 125 rows = 54 unique id responded to each of the 3 surveys...
 
+
+
 # Survey Data Analysis
 
-## Survey 1
+## Survey 1 --------------------------------------------
+
+### Q3: Have you attended any previous Community Services Unlimited seafood events? 
+Please select all that apply. 
+
+```{r}
+# Event names and shorter labels for the graph
+event_labels <- c(
+  "November 2023 Seafood Festival at the Village Market Place" =
+    "November 2023\nSeafood Festival",
+  "July 2021 online cooking demonstrations with mussels" =
+    "July 2021\nOnline mussel cooking demo",
+  "Fall 2024 pop-up seafood events at the Village Market Place" =
+    "Fall 2024\nPop-up seafood events",
+  "None of the above" =
+    "None of the above")
+
+# Keep respondents who answered this question
+attendance_answers <- pre_survey %>%
+  transmute(
+    respondent = row_number(),
+    answer = str_trim(
+      as.character(previously_attended_CSU_seafood_events)
+    )
+  ) %>%
+  filter(!is.na(answer), answer != "")
+```
+
+```{r}
+# count total responses
+n_total <- nrow(pre_survey)
+n_answered <- nrow(attendance_answers)
+n_missing <- n_total - n_answered
+
+# View counts
+tibble(
+  total_respondents = n_total,
+  answered = n_answered,
+  did_not_answer = n_missing
+)
+```
+
+```{r}
+# Denominator: respondents, before separating multiple selections
+n_answered <- nrow(attendance_answers)
+
+# Separate selections and count respondents for each option
+attendance_summary <- attendance_answers %>%
+  separate_rows(answer, sep = ",") %>%
+  mutate(answer = str_trim(answer)) %>%
+  distinct(respondent, answer) %>%
+  count(answer, name = "n") %>%
+  # Include options even if nobody selected them
+  complete(
+    answer = names(event_labels),
+    fill = list(n = 0)
+  ) %>%
+  mutate(
+    percent = n / n_answered,
+    event = factor(
+      answer,
+      levels = names(event_labels),
+      labels = unname(event_labels)
+    ),
+    label = paste0(
+      scales::percent(percent, accuracy = 1),
+      " (n = ", n, ")"
+    )
+  )
+```
+
+```{r}
+# Plot results
+ggplot(
+  attendance_summary,
+  aes(x = percent, y = fct_rev(event))) +
+  geom_col(fill = "#287D8E", width = 0.65) +
+  geom_text(
+    aes(label = label),
+    hjust = -0.1,
+    size = 4) +
+  scale_x_continuous(
+    labels = scales::label_percent(accuracy = 1),
+    expand = expansion(mult = c(0, 0.25))) +
+    labs(title = "Previous attendance at CSU seafood events",
+         x = "Percentage of respondents",
+         y = NULL,
+         caption = paste0(
+            n_answered, " of ", n_total,
+            " respondents answered this question; ",
+            n_missing, " did not answer.\n",
+            "Respondents could select multiple options. ",
+            "Percentages exclude missing answers.")) +
+  theme_minimal(base_size = 12) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold"),
+    plot.caption = element_text(hjust = 0))
+
+# export graph as png file
+ggsave(here("figures", "1 previous attendence.png"),
+       width = 8,
+       height = 5,
+       units = "in")
+```
+
+### Q4: What is the MOST IMPORTANT reason you are coming to the Seafood Community Dinner? 
+Please select one.
+
+```{r}
+# Shorter labels for the figure
+reason_labels <- c(
+  "To learn more about local sustainable seafood" =
+    "Learn about local sustainable seafood",
+  "To learn new seafood recipes" =
+    "Learn new seafood recipes",
+  "To learn how to safely handle and prepare seafood" =
+    "Learn safe seafood handling and preparation",
+  "To try a sample of local seafood" =
+    "Try local seafood",
+  "To meet other people who are interested in locally sourced seafood" =
+    "Meet others interested in local seafood",
+  "Other" = "Other"
+)
+
+# Clean responses; treat blanks as missing
+reason_data <- pre_survey %>%
+  transmute(
+    reason = na_if(
+      str_squish(as.character(reason_for_attending)),
+      ""
+    )
+  ) %>%
+  mutate(
+    # Combine labels such as "Other, please describe" into "Other"
+    reason = if_else(
+      str_detect(reason, regex("^Other\\b", ignore_case = TRUE)),
+      "Other",
+      reason
+    ),
+    reason = recode(reason, !!!reason_labels)
+  )
+
+# Count responses and nonresponses
+n_total_reason <- nrow(reason_data)
+n_answered_reason <- sum(!is.na(reason_data$reason))
+n_missing_reason <- n_total_reason - n_answered_reason
+
+tibble(
+  total_respondents = n_total_reason,
+  answered = n_answered_reason,
+  did_not_answer = n_missing_reason
+)
+```
+All respondents answered this question.
+
+```{r}
+# Summarize responses, including options with zero selections
+reason_summary <- reason_data %>%
+  filter(!is.na(reason)) %>%
+  count(reason, name = "n") %>%
+  complete(
+    reason = unname(reason_labels),
+    fill = list(n = 0)
+  ) %>%
+  mutate(
+    percent = n / n_answered_reason,
+    reason = fct_reorder(reason, percent),
+    label = paste0(
+      scales::percent(percent, accuracy = 1),
+      " (n = ", n, ")"
+    )
+  )
+
+# Create the lollipop chart
+ggplot(reason_summary, aes(x = percent, y = reason)) +
+  geom_segment(
+    aes(x = 0, xend = percent, yend = reason),
+    linewidth = 2,
+    color = "#BFDDE3"
+  ) +
+  geom_point(
+    size = 5,
+    color = "#287D8E"
+  ) +
+  geom_text(
+    aes(label = label),
+    hjust = -0.25,
+    size = 4
+  ) +
+  scale_x_continuous(
+    labels = scales::label_percent(accuracy = 1),
+    expand = expansion(mult = c(0.03, 0.35))
+  ) +
+  scale_y_discrete(
+    labels = function(x) str_wrap(x, width = 32)
+  ) +
+  labs(
+    title = "Most important reason for attending the \nSeafood Community Dinner",
+    x = "Percentage of respondents",
+    y = NULL,
+    caption = paste0(
+      n_answered_reason, " of ", n_total_reason,
+      " respondents answered; ",
+      "Respondents could only select one option."
+    )
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.text.y = element_text(color = "black"),
+    plot.title = element_text(face = "bold"),
+    plot.caption = element_text(hjust = 0)
+  )
+
+# export graph as png file
+ggsave(here("figures", "1 reason for attending.png"),
+       width = 8,
+       height = 5,
+       units = "in")
+```
+
+..... alternate code
+
+```{r}
+# count unique responses of "reasons for attending"
+count_reasons <- pre_survey %>% 
+  count(reason_for_attending,
+        name = "Count") 
+
+# count total number of responses
+total_responses_presurvey <- nrow(pre_survey)
+
+# add new column, calculate percentage
+count_reasons <- count_reasons %>%
+  mutate(Percent = round(Count / total_responses_presurvey * 100, 1))
+```
+
+```{r}
+# graph it
+ggplot(count_reasons, 
+       aes(x = fct_reorder(reason_for_attending, Count),
+           y = Count,
+           label = Percent)) +
+  geom_col(fill = "#5ba9a7") +
+  geom_text(aes(label = paste0(Percent, "%")),
+            hjust = -.1) +
+  labs(title = "Top reason for attending the Seafood Community Dinner",
+       x = NULL,
+       y = "# of Responses") +
+  scale_x_discrete(labels = function(x) stringr::str_wrap(x, width = 27)) +
+  coord_flip(clip = "off") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  theme_minimal() +
+  theme(panel.grid.major.x = element_line(color = "grey50", linewidth = 0.4),
+        panel.grid.minor.x = element_line(color = "grey70", linewidth = 0.4),
+        axis.text.y = element_text(size = 11,
+                                   hjust = 0))
+
+# export graph as png file
+ggsave(here("figures", "top_reason_for_attending.png"),
+       width = 10,
+       height = 5,
+       units = "in")
+       #bg = "white")
+```
+
+
+View "other" column written entries:
+```{r}
+pre_survey %>%
+  select(reason_for_attending_other) %>%
+  filter(
+    !is.na(reason_for_attending_other),
+    str_trim(reason_for_attending_other) != ""
+  )
+```
+
+
+### Q5: How often have you eaten seafood in the last year? 
+Consider the number of 4 oz servings of any fish, shellfish (mussels/clams/shrimp/crabs), seaweed, or squid/octopus eaten.   For reference, a 4 oz serving is about the size of a deck of cards.
+
+```{r}
+# Categories ordered from most to least frequent
+frequency_levels <- c(
+  "Daily",
+  "2 or more times per week",
+  "Once a week",
+  "1–3 times per month",
+  "Less than once a month",
+  "Never"
+)
+
+# Clean responses
+seafood_frequency_data <- pre_survey %>%
+  transmute(
+    frequency = as.character(amount_seafood_in_last_year) %>%
+      str_squish() %>%
+      str_replace_all("[–—−]", "-") %>%
+      na_if("")
+  ) %>%
+  mutate(
+    frequency = recode(
+      frequency,
+      "1-3 times per month" = "1–3 times per month"
+    )
+  )
+
+# Check for unexpected labels before converting to a factor
+unexpected <- setdiff(
+  na.omit(seafood_frequency_data$frequency),
+  frequency_levels
+)
+
+if (length(unexpected) > 0) {
+  stop(
+    "Unexpected response labels: ",
+    paste(unexpected, collapse = "; ")
+  )
+}
+
+# Count responses and nonresponses
+n_total_frequency <- nrow(seafood_frequency_data)
+n_answered_frequency <- sum(!is.na(seafood_frequency_data$frequency))
+n_missing_frequency <- n_total_frequency - n_answered_frequency
+
+tibble(
+  total_respondents = n_total_frequency,
+  answered = n_answered_frequency,
+  did_not_answer = n_missing_frequency
+)
+
+# Summarize responses
+seafood_frequency_summary <- seafood_frequency_data %>%
+  filter(!is.na(frequency)) %>%
+  count(frequency, name = "n") %>%
+  complete(
+    frequency = frequency_levels,
+    fill = list(n = 0)
+  ) %>%
+  mutate(
+    frequency = factor(frequency, levels = frequency_levels),
+    percent = if (n_answered_frequency > 0) {
+      n / n_answered_frequency
+    } else {
+      NA_real_
+    },
+    label = paste0(
+      scales::percent(percent, accuracy = 1),
+      " (n = ", n, ")"
+    )
+  )
+
+# Colors represent consumption frequency, not response counts
+frequency_colors <- c(
+  "Daily" = "#135B66",
+  "2 or more times per week" = "#287D8E",
+  "Once a week" = "#4E9FAA",
+  "1–3 times per month" = "#80BAC2",
+  "Less than once a month" = "#B3D4D9",
+  "Never" = "#DCE9EC"
+)
+
+# Plot
+ggplot(
+  seafood_frequency_summary,
+  aes(
+    x = percent,
+    y = fct_rev(frequency),
+    fill = frequency
+  )
+) +
+  geom_col(width = 0.65) +
+  geom_text(
+    aes(label = label),
+    hjust = -0.15,
+    size = 4
+  ) +
+  scale_fill_manual(values = frequency_colors, guide = "none") +
+  scale_x_continuous(
+    labels = scales::label_percent(accuracy = 1),
+    expand = expansion(mult = c(0, 0.30))
+  ) +
+  labs(
+    title = "How often do respondents eat seafood?",
+    subtitle = "Reported consumption frequency over the past year",
+    x = "Percentage of respondents",
+    y = NULL,
+    caption = paste0(
+      n_answered_frequency, " of ", n_total_frequency,
+      " respondents answered; ",
+      "Based on 4 oz servings."
+    )
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.text.y = element_text(color = "black"),
+    plot.title = element_text(face = "bold"),
+    plot.caption = element_text(hjust = 0)
+  )
+
+# export graph as png file
+ggsave(here("figures", "1 seafood consumption freq.png"),
+       width = 7,
+       height = 5,
+       units = "in")
+```
+
+
+..... alternate code
+```{r}
+# count unique responses of "amount times eaten seafood in last year"
+count_consumption <- pre_survey %>% 
+  count(amount_seafood_in_last_year,
+        name = "Count")
+
+# count total number of responses
+total_responses_presurvey <- nrow(pre_survey)
+
+# add new column, calculate percentage
+count_consumption <- count_consumption %>%
+  mutate(Percent = round(Count / total_responses_presurvey * 100, 1))
+```
+
+```{r}
+# specify order of categories
+count_consumption$amount_seafood_in_last_year <- 
+  factor(count_consumption$amount_seafood_in_last_year,
+         levels = c("Daily",
+                    "2 or more times per week",
+                    "Once a week",
+                    "1-3 times per month",
+                    "Less than once a month",
+                    "Never"))
+
+# graph it
+ggplot(count_consumption, 
+       aes(x = amount_seafood_in_last_year, 
+           y = Count, 
+           label = Percent)) +
+  geom_col(fill = "steelblue") +
+  geom_text(aes(label = paste0(Percent, "%")),
+            hjust = -.1) +
+  labs(title = "How often have you eaten seafood in the last year?",
+       x = NULL,
+       y = "# of Responses") +
+  coord_flip(clip = "off") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  theme_minimal() +
+  theme(panel.grid.major.x = element_line(color = "grey50", linewidth = 0.4),
+        panel.grid.minor.x = element_line(color = "grey70", linewidth = 0.4),
+        axis.text.y = element_text(size = 11))
+
+# export graph as png file
+ggsave(here("figures", "seafood_consumption_frequency.png"),
+       width = 10,
+       height = 5,
+       units = "in")
+```
 
 
 
-## Survey 2
+
+### Q6: Where do you typically buy your seafood?  
+Please select all that apply.
+
+Create a ranked horizontal bar chart to show the percentage selecting each seafood source.
+
+Because the grocery-store option contains commas, don’t split this column at every comma. Instead, the code below detects each option within the response, counting each respondent once per source.
+```{r}
+# Clean responses
+seafood_source_data <- pre_survey %>%
+  transmute(
+    answer = na_if(
+      str_squish(as.character(typically_buy_seafood_from)),
+      ""
+    )
+  )
+
+# Count respondents who answered / did not answer
+n_total_source <- nrow(seafood_source_data)
+n_answered_source <- sum(!is.na(seafood_source_data$answer))
+n_missing_source <- n_total_source - n_answered_source
+
+tibble(
+  total_respondents = n_total_source,
+  answered = n_answered_source,
+  did_not_answer = n_missing_source
+)
+
+# Text to detect for each option, with shorter graph labels
+source_options <- tribble(
+  ~pattern, ~source,
+  "Grocery store",
+  "Grocery store",
+
+  "Locally owned Fish or Neighborhood Market",
+  "Locally owned fish or neighborhood market",
+
+  "Open Air Fish market/Stand/Farmers Market",
+  "Open-air fish market, stand, or farmers market",
+
+  "Direct from the dock",
+  "Direct from the dock",
+
+  "I harvest seafood myself or receive from friends or family",
+  "Harvested by self, friends, or family",
+
+  "Other",
+  "Other"
+)
+
+# Count each option without splitting the comma-containing labels
+seafood_source_summary <- source_options %>%
+  mutate(
+    n = map_int(
+      pattern,
+      function(option_text) {
+        sum(
+          str_detect(
+            seafood_source_data$answer,
+            fixed(option_text, ignore_case = TRUE)
+          ),
+          na.rm = TRUE
+        )
+      }
+    ),
+    percent = if (n_answered_source > 0) {
+      n / n_answered_source
+    } else {
+      NA_real_
+    },
+    source = fct_reorder(source, n),
+    label = paste0(
+      scales::percent(percent, accuracy = 1),
+      " (n = ", n, ")"
+    )
+  )
+
+# Plot results
+ggplot(
+  seafood_source_summary,
+  aes(x = percent, y = source)
+) +
+  geom_col(
+    fill = "#287D8E",
+    width = 0.65
+  ) +
+  geom_text(
+    aes(label = label),
+    hjust = -0.15,
+    size = 4
+  ) +
+  scale_x_continuous(
+    labels = scales::label_percent(accuracy = 1),
+    expand = expansion(mult = c(0, 0.25))
+  ) +
+  scale_y_discrete(
+    labels = function(x) str_wrap(x, width = 33)
+  ) +
+  labs(
+    title = "Where do respondents typically get their seafood?",
+    x = "Percentage of respondents",
+    y = NULL,
+    caption = paste0(
+      n_answered_source, " of ", n_total_source,
+      " respondents answered;\n",
+      "Percentages total more than 100% due to multiple selections allowed."
+    )
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.text.y = element_text(color = "black"),
+    plot.title = element_text(face = "bold"),
+    plot.caption = element_text(hjust = 0)
+  )
+
+# export graph as png file
+ggsave(here("figures", "1 seafood purchase location.png"),
+       width = 8,
+       height = 5,
+       units = "in")
+```
+
+View "other" column written entries:
+```{r}
+pre_survey %>%
+  select(typically_buy_seafood_from_other) %>%
+  filter(
+    !is.na(typically_buy_seafood_from_other),
+    str_trim(typically_buy_seafood_from_other) != ""
+  )
+```
+
+### Q7: Please share the name, location/address or any helpful details about the market.
+
+View column written entries:
+```{r}
+pre_survey %>%
+  select(location_of_seafood_purchase) %>%
+  filter(
+    !is.na(location_of_seafood_purchase),
+    str_trim(location_of_seafood_purchase) != "")
+```
+
+### Q8: What best describes your current seafood consumption?
+Please select one.
+
+```{r}
+
+```
+
+
+
+### Q13: Please describe any cultural or other personal connections you have to seafood.
+
+Select a few quotes
+
+- "When I was a child my grandfather would bring lobster home from his trips to Nevis and Saint Kitts. I have always loved watching my mom and grandmother prepare them for us."
+- [In] "Louisiana, we ate seafood every Friday"
+- "The most delicious seafood I’ve had has been when I can get it freshly caught from the coasts of Mexico. I have good memories of those times and my family doesn’t tend to consume much of it in the US because it’s not of the same quality."
+- "Being from Maryland we had a bit more access to fresh and local seafood coming from the bay at relatively cheaper prices. Even though the cost of living is higher here I feel like seafood is significantly more expensive."
+
+```{r}
+# view unique responses
+unique(pre_survey$cultural_personal_connection_seafood)
+
+# 1. Create a frequency table
+connections_table <- table(pre_survey$cultural_personal_connection_seafood)
+
+# 2. Convert the table to a dataframe
+connections_df <- as.data.frame(connections_table)
+
+# Rename columns for clarity (optional)
+names(connections_df) <- c("Cultural or Personal Connections to Seafood", "test")
+
+connections_df <- connections_df %>% 
+  select(-test)
+
+# View the new counts dataframe
+print(connections_df)
+
+# 24 responses
+```
 
 
 
 
-## Survey 3
+## Survey 2 --------------------------------------------
+
+
+### Q????: "As a result of what you’ve learned at the Seafood Community Dinner, how do you anticipate your seafood purchasing habits might change? Please select all that apply."
+three answer options:
+- I'm interested in buying more seafood
+- I'm interested in buying more local sustainable seafood
+- I don't anticipate this will change my seafood purchasing habits
+
+```{r}
+# split the comma-separated answers into rows, so that each response is its own row
+long_data_purchase_habits <- post_survey1 %>%
+  select(survey2_date, id, anticipated_change_in_seafood_purchase_habits) %>%
+  separate_rows(anticipated_change_in_seafood_purchase_habits, sep = ",") %>%
+  mutate(anticipated_change_in_seafood_purchase_habits = str_trim(anticipated_change_in_seafood_purchase_habits))
+
+# count responses
+count_purchase_habits <- long_data_purchase_habits %>% 
+  count(anticipated_change_in_seafood_purchase_habits,
+        name = "Count") %>% 
+  # re-code & rename response categories
+  mutate(response_short = case_when(
+    anticipated_change_in_seafood_purchase_habits == 
+      "I’m interested in buying more seafood" ~ "Buy more seafood",
+    anticipated_change_in_seafood_purchase_habits == 
+      "I’m interested in buying more local sustainable seafood" ~ "Buy local & sustainable seafood",
+    anticipated_change_in_seafood_purchase_habits == 
+      "I don’t anticipate this will change my seafood purchasing habits" ~ "No change",
+    TRUE ~ anticipated_change_in_seafood_purchase_habits))
+
+# count number of responses
+total_responses <- nrow(long_data_purchase_habits)
+total_responses
+
+# count number of people
+total_people <- nrow(post_survey1)
+total_people
+
+# calculate percentage using number of people (not number of total responses)
+count_purchase_habits <- count_purchase_habits %>%
+  mutate(Percent = round(Count / total_people * 100, 1))
+```
+
+```{r}
+# graph it
+ggplot(count_purchase_habits, 
+       # order bars from most to least selected
+       aes(x = fct_reorder(response_short, Count), 
+           y = Count,
+           label = Percent)) +
+  geom_col(fill = "#2499cc") +
+  geom_text(aes(label = paste0(Percent, "%")),
+            hjust = -.1) +
+  # prevent text from being chopped at the panel edge
+  coord_flip(clip = "off") +
+  # add ~15% extra space on right side of graph
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  labs(
+    title = "Anticipated Change in Seafood Purchasing Habits",
+    x = NULL,
+    y = "# of Responses") +
+  theme_minimal() +
+  theme(panel.grid.major.x = element_line(color = "grey50", linewidth = 0.4),
+        panel.grid.minor.x = element_line(color = "grey70", linewidth = 0.4),
+        axis.text.y = element_text(size = 11))
+
+# export graph as png file
+ggsave(here("figures", "change_in_seafood_purchases.png"),
+       width = 10,
+       height = 5,
+       units = "in")
+       #bg = "white")
+```
 
 
 
@@ -202,12 +921,7 @@ combined_surveys <- combined_surveys %>%
 
 
 
-
-
-
-
-
-
+## Survey 3 --------------------------------------------
 
 
 
