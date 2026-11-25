@@ -802,7 +802,577 @@ pre_survey %>%
 Please select one.
 
 ```{r}
+seafood_consumption <- pre_survey %>% 
+  select(id,
+         seafood_consumption_description,
+         seafood_consumption_description_other)
 
+# Short labels for each response
+consumption_labels <- c(
+  "I would like to eat MORE seafood than I do now" =
+    "Would like to eat MORE seafood",
+  "I would like to eat DIFFERENT seafood than I do now" =
+    "Would like to eat DIFFERENT seafood",
+  "I already eat my ideal amount and types of seafood" =
+    "Already eat ideal amount and types",
+  "Other, please specify" =
+    "Other"
+)
+
+# Clean responses
+consumption_data <- seafood_consumption %>%
+  transmute(
+    response = na_if(
+      str_squish(as.character(seafood_consumption_description)),
+      ""
+    )
+  )
+
+# Check for unexpected labels
+unexpected <- setdiff(
+  na.omit(consumption_data$response),
+  names(consumption_labels)
+)
+
+if (length(unexpected) > 0) {
+  stop("Unexpected response labels: ", paste(unexpected, collapse = "; "))
+}
+
+# Count responses and missing answers
+# Assumes one row per respondent in seafood_consumption
+n_total_consumption <- nrow(consumption_data)
+n_answered_consumption <- sum(!is.na(consumption_data$response))
+n_missing_consumption <- n_total_consumption - n_answered_consumption
+
+tibble(
+  total_respondents = n_total_consumption,
+  answered = n_answered_consumption,
+  did_not_answer = n_missing_consumption
+)
+
+if (n_answered_consumption == 0) {
+  stop("No answers found for this question.")
+}
+
+# Summarize, keeping categories with zero responses
+consumption_summary <- consumption_data %>%
+  filter(!is.na(response)) %>%
+  count(response, name = "n") %>%
+  complete(
+    response = names(consumption_labels),
+    fill = list(n = 0)
+  ) %>%
+  mutate(
+    category = factor(
+      response,
+      levels = names(consumption_labels),
+      labels = unname(consumption_labels)
+    ),
+    percent = n / n_answered_consumption,
+    label = paste0(
+      scales::percent(percent, accuracy = 1),
+      " (n = ", n, ")"
+    )
+  )
+
+# Plot
+consumption_plot <- ggplot(
+  consumption_summary,
+  aes(
+    x = percent,
+    y = fct_rev(category),
+    fill = category
+  )
+) +
+  geom_col(width = 0.65) +
+  geom_text(
+    aes(label = label),
+    hjust = -0.15,
+    size = 4
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Would like to eat MORE seafood" = "#287D8E",
+      "Would like to eat DIFFERENT seafood" = "#C76B29",
+      "Already eat ideal amount and types" = "#858B94",
+      "Other" = "#CBD0D5"
+    ),
+    guide = "none"
+  ) +
+  scale_x_continuous(
+    labels = scales::label_percent(accuracy = 1),
+    expand = expansion(mult = c(0, 0.30))
+  ) +
+  labs(
+    title = "How respondents would like to eat seafood",
+    subtitle = "Current consumption relative to personal preferences",
+    x = "Percentage of respondents who answered",
+    y = NULL,
+    caption = paste0(
+      n_answered_consumption, " of ", n_total_consumption,
+      " respondents answered; ",
+      n_missing_consumption, " did not answer.\n",
+      "One response allowed. Percentages exclude missing answers."
+    )
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.text.y = element_text(color = "black"),
+    plot.title = element_text(face = "bold"),
+    plot.caption = element_text(hjust = 0, margin = margin(t = 12)),
+    plot.margin = margin(15, 20, 15, 15)
+  )
+
+consumption_plot
+
+ggsave(here("figures", "1 seafood_consumption_preferences.png"),
+  plot = consumption_plot,
+  width = 12,
+  height = 6,
+  dpi = 300,
+  bg = "white")
+
+```
+Other:
+- A combination of option 2 and 3. I’d like to explore seafood unfamiliar to me that have a good nutritional profile
+- i dont eat a lot
+- I have been vegeterian for over 20+ years and have recently transitioned to eating some salmon.
+- I love seafood but feel conflicted because of what we have done to our oceans and sea creatures
+
+
+### Q9 & Q10: What is the BIGGEST obstacle that prevents you from eating the amount or types of seafood you want at home? & What is the next most important obstacle that prevents you from eating the amount or types of seafood you want at home? 
+Please select one.
+```{r}
+obstacles <- pre_survey %>% 
+  select(id,
+         '#1_obstacle_eating_seafood',
+         '#2_obstacle_eating_seafood')
+
+# Shorter graph labels
+obstacle_labels <- c(
+  "It's too expensive" =
+    "Too expensive",
+  "There are limited options where I shop" =
+    "Limited options where I shop",
+  "I don't have time" =
+    "Not enough time",
+  "My household doesn't enjoy it" =
+    "Household doesn't enjoy seafood",
+  "I am not confident preparing or cooking seafood" =
+    "Not confident preparing or cooking",
+  "I don't know what seafood is healthiest or safest" =
+    "Unsure which seafood is healthiest or safest",
+  "I don't know what seafood is environmentally friendly" =
+    "Unsure which seafood is environmentally friendly",
+  "None of the above. I already eat my ideal amount and types of seafood" =
+    "Already eat ideal amount and types"
+)
+
+# Reshape and clean
+obstacle_long <- obstacles %>%
+  select(
+    `#1_obstacle_eating_seafood`,
+    `#2_obstacle_eating_seafood`
+  ) %>%
+  pivot_longer(
+    everything(),
+    names_to = "rank",
+    values_to = "response",
+    values_transform = list(response = as.character)
+  ) %>%
+  mutate(
+    response = response %>%
+      str_replace_all("[\u2018\u2019]", "'") %>%
+      str_squish() %>%
+      na_if(""),
+    rank = factor(
+      rank,
+      levels = c(
+        "#1_obstacle_eating_seafood",
+        "#2_obstacle_eating_seafood"
+      ),
+      labels = c("Biggest obstacle", "Second-biggest obstacle")
+    )
+  )
+
+# Check for unexpected wording
+unexpected <- setdiff(
+  na.omit(obstacle_long$response),
+  names(obstacle_labels)
+)
+
+if (length(unexpected) > 0) {
+  stop("Unexpected response labels: ", paste(unexpected, collapse = "; "))
+}
+
+# Response / nonresponse counts for each question
+# Assumes one row per respondent in obstacles
+obstacle_counts <- obstacle_long %>%
+  group_by(rank) %>%
+  summarise(
+    total = n(),
+    answered = sum(!is.na(response)),
+    missing = sum(is.na(response)),
+    .groups = "drop"
+  )
+
+print(obstacle_counts)
+
+# Count each answer, retaining options with zero selections
+obstacle_summary <- obstacle_long %>%
+  filter(!is.na(response)) %>%
+  count(rank, response, name = "n") %>%
+  complete(
+    rank,
+    response = names(obstacle_labels),
+    fill = list(n = 0)
+  ) %>%
+  left_join(obstacle_counts, by = "rank") %>%
+  mutate(
+    percent = if_else(answered > 0, n / answered, NA_real_),
+    category = recode(response, !!!obstacle_labels),
+    label = paste0(
+      scales::percent(percent, accuracy = 1),
+      " (", n, ")"
+    )
+  )
+
+# Order categories by how often they were the biggest obstacle
+category_order <- obstacle_summary %>%
+  filter(rank == "Biggest obstacle") %>%
+  arrange(n, category) %>%
+  pull(category)
+
+# Keep the "already ideal" option at the bottom
+category_order <- c(
+  "Already eat ideal amount and types",
+  setdiff(category_order, "Already eat ideal amount and types")
+)
+
+obstacle_summary <- obstacle_summary %>%
+  mutate(category = factor(category, levels = category_order))
+
+# Caption with counts for both questions
+obstacle_caption <- obstacle_counts %>%
+  mutate(
+    text = paste0(
+      rank, ": ", answered, "/", total,
+      " answered; ", missing, " missing."
+    )
+  ) %>%
+  pull(text) %>%
+  paste(collapse = "\n")
+
+bar_position <- position_dodge(width = 0.75)
+
+obstacle_plot <- ggplot(
+  obstacle_summary,
+  aes(
+    x = percent,
+    y = category,
+    fill = rank,
+    group = forcats::fct_rev(rank)
+  )
+) +
+  geom_col(
+    position = bar_position,
+    width = 0.65,
+    orientation = "y"
+  ) +
+  geom_text(
+    aes(label = label),
+    position = bar_position,
+    hjust = -0.12,
+    size = 3.5
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Biggest obstacle" = "#287D8E",
+      "Second-biggest obstacle" = "#C76B29"
+    )
+  ) +
+  scale_x_continuous(
+    labels = scales::label_percent(accuracy = 1),
+    expand = expansion(mult = c(0, 0.30))
+  ) +
+  scale_y_discrete(
+    labels = function(x) str_wrap(x, width = 36)
+  ) +
+  labs(
+    title = "What gets in the way of eating seafood at home?",
+    subtitle = "Biggest obstacle and next most important obstacle",
+    x = "Percentage answering each question",
+    y = NULL,
+    fill = NULL,
+    caption = paste0(
+      obstacle_caption,
+      "\nPercentages exclude missing answers separately for each question.",
+      "\nLabels show percentage and count. One selection per question."
+    )
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    legend.position = "top",
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.text.y = element_text(color = "black"),
+    plot.title = element_text(face = "bold"),
+    plot.caption = element_text(
+      hjust = 0,
+      size = 10,
+      margin = margin(t = 12)
+    ),
+    plot.margin = margin(15, 25, 15, 15)
+  )
+
+obstacle_plot
+
+ggsave(here("figures", "1 seafood_obstacles.png"),
+  plot = obstacle_plot,
+  width = 13,
+  height = 9,
+  dpi = 300,
+  bg = "white")
+```
+
+alternative minimal graph
+```{r}
+# Percentage-only labels
+obstacle_summary <- obstacle_summary %>%
+  mutate(
+    label = scales::percent(percent, accuracy = 1)
+  )
+
+# Update the plot's data and formatting
+obstacle_plot <- (obstacle_plot %+% obstacle_summary) +
+  aes(group = forcats::fct_rev(rank)) +
+  scale_y_discrete(
+    labels = c(
+      "Too expensive" = "Too expensive",
+      "Not confident preparing or cooking" =
+        "Lack of cooking confidence",
+      "Limited options where I shop" =
+        "Limited options where I shop",
+      "Unsure which seafood is healthiest or safest" =
+        "Uncertainty about health or safety",
+      "Unsure which seafood is environmentally friendly" =
+        "Uncertainty about sustainability",
+      "Household doesn't enjoy seafood" =
+        "Household doesn't enjoy seafood",
+      "Not enough time" = "Not enough time",
+      "Already eat ideal amount and types" =
+        "Already eat ideal amount and types"
+    )
+  ) +
+  labs(
+    title = "Obstacles to seafood consumption at home",
+    x = "Percentage of respondents",
+    caption = paste0(
+      obstacle_caption,
+      "\nPercentages exclude missing answers separately for each question.",
+      "\nOne selection per question; bars show percentages."
+    )
+  )
+
+obstacle_plot
+ggsave(here("figures", "1 seafood_obstacles.png"),
+  plot = obstacle_plot,
+  width = 13,
+  height = 9,
+  dpi = 300,
+  bg = "white")
+```
+
+
+### Q11 & Q12: What would MOST motivate you to cook an unfamiliar seafood product at home? & What is another important factor that would motivate you to cook an unfamiliar seafood product at home? 
+Please select one each.
+```{r}
+motivation <- pre_survey %>% 
+  select(id,
+         '#1_motivation_cook_unfamiliar_seafood',
+         '#2_motivation_cook_unfamiliar_seafood')
+
+# Short graph labels
+motivation_labels <- c(
+  "If I knew it was environmentally friendly" =
+    "Knowing it is environmentally friendly",
+  "If I knew it was healthy or safe" =
+    "Knowing it is healthy or safe",
+  "If the price were comparable to the seafood I already buy" =
+    "Price comparable to seafood already purchased",
+  "If it were quick and easy to cook" =
+    "Quick and easy to cook",
+  "If I were shown how to prepare and cook it" =
+    "Being shown how to prepare and cook it",
+  "If I could buy it in my local neighborhood" =
+    "Available in my neighborhood",
+  "Nothing would motivate me" =
+    "Nothing would motivate me"
+)
+
+# Reshape and clean
+# Assumes one row per respondent in motivation
+motivation_long <- motivation %>%
+  select(
+    `#1_motivation_cook_unfamiliar_seafood`,
+    `#2_motivation_cook_unfamiliar_seafood`
+  ) %>%
+  pivot_longer(
+    everything(),
+    names_to = "question",
+    values_to = "response",
+    values_transform = list(response = as.character)
+  ) %>%
+  mutate(
+    response = na_if(str_squish(response), ""),
+    question = factor(
+      question,
+      levels = c(
+        "#1_motivation_cook_unfamiliar_seafood",
+        "#2_motivation_cook_unfamiliar_seafood"
+      ),
+      labels = c(
+        "Most motivating (Q11)",
+        "Another important factor (Q12)"
+      )
+    )
+  )
+
+# Check for unexpected response wording
+unexpected <- setdiff(
+  na.omit(motivation_long$response),
+  names(motivation_labels)
+)
+
+if (length(unexpected) > 0) {
+  stop("Unexpected response labels: ", paste(unexpected, collapse = "; "))
+}
+
+# Count answered and missing responses for each question
+motivation_counts <- motivation_long %>%
+  group_by(question) %>%
+  summarise(
+    total = n(),
+    answered = sum(!is.na(response)),
+    missing = sum(is.na(response)),
+    .groups = "drop"
+  )
+
+print(motivation_counts)
+
+# Summarize, including options with zero selections
+motivation_summary <- motivation_long %>%
+  filter(!is.na(response)) %>%
+  count(question, response, name = "n") %>%
+  complete(
+    question,
+    response = names(motivation_labels),
+    fill = list(n = 0)
+  ) %>%
+  left_join(motivation_counts, by = "question") %>%
+  mutate(
+    percent = if_else(answered > 0, n / answered, NA_real_),
+    category = recode(response, !!!motivation_labels),
+    label = scales::percent(percent, accuracy = 1)
+  )
+
+# Order by Q11 frequency; keep "Nothing" at the bottom
+motivation_order <- motivation_summary %>%
+  filter(question == "Most motivating (Q11)") %>%
+  arrange(n, category) %>%
+  pull(category)
+
+motivation_order <- c(
+  "Nothing would motivate me",
+  setdiff(motivation_order, "Nothing would motivate me")
+)
+
+motivation_summary <- motivation_summary %>%
+  mutate(category = factor(category, levels = motivation_order))
+
+# Caption with response and nonresponse counts
+motivation_caption <- motivation_counts %>%
+  mutate(
+    text = paste0(
+      question, ": ", answered, "/", total,
+      " answered; ", missing, " missing."
+    )
+  ) %>%
+  pull(text) %>%
+  paste(collapse = "\n")
+
+bar_position <- position_dodge(width = 0.75)
+
+motivation_plot <- ggplot(
+  motivation_summary,
+  aes(
+    x = percent,
+    y = category,
+    fill = question,
+    group = fct_rev(question)
+  )
+) +
+  geom_col(
+    position = bar_position,
+    width = 0.65,
+    orientation = "y"
+  ) +
+  geom_text(
+    aes(label = label),
+    position = bar_position,
+    hjust = -0.15,
+    size = 4
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Most motivating (Q11)" = "#287D8E",
+      "Another important factor (Q12)" = "#C76B29"
+    )
+  ) +
+  scale_x_continuous(
+    labels = scales::label_percent(accuracy = 1),
+    expand = expansion(mult = c(0, 0.20))
+  ) +
+  scale_y_discrete(
+    labels = function(x) str_wrap(x, width = 36)
+  ) +
+  labs(
+    title = "Motivation to cook unfamiliar seafood at home",
+    x = "Percentage of respondents listing factor as their first and second motivators",
+    y = NULL,
+    fill = NULL,
+    caption = paste0(
+      motivation_caption,
+      "\nOne selection per question. Percentages exclude missing answers separately.",
+      "\nQ12 offered the options not selected in Q11."
+    )
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    legend.position = "top",
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.text.y = element_text(color = "black"),
+    plot.title = element_text(face = "bold", size = 16),
+    plot.caption = element_text(
+      hjust = 0,
+      size = 10,
+      margin = margin(t = 12)
+    ),
+    plot.margin = margin(15, 25, 15, 15)
+  )
+
+motivation_plot
+
+ggsave(here("figures", "1 motivations_to_cook_seafood.png"),
+  plot = motivation_plot,
+  width = 13,
+  height = 8,
+  dpi = 300,
+  bg = "white"
+)
 ```
 
 
@@ -837,6 +1407,19 @@ print(connections_df)
 
 # 24 responses
 ```
+
+
+### Q14: Please check the box that best describes how much you agree with each statement BEFORE participating in the Seafood Community Dinner.
+
+```{r}
+
+```
+
+
+
+
+
+############################## organize below....
 
 
 NEWWWWW HELPPPP
