@@ -1411,7 +1411,7 @@ print(connections_df)
 
 ### Q14: Please check the box that best describes how much you agree with each statement BEFORE participating in the Seafood Community Dinner.
 
-## First, GRAPH THIS QUESTION aross all 3 surveys...
+#### First, GRAPH THIS QUESTION aross all 3 surveys...
 
 ```{r}
 compare_stmts <- combined_surveys %>% 
@@ -1707,7 +1707,7 @@ ggsave(
 ```
 
 
-## Now, graph Q14 for only first survey
+#### Now, graph Q14 for only first survey
 
 ```{r}
 pre_statements <- combined_surveys %>% 
@@ -3202,7 +3202,7 @@ extra <- post_survey2 %>%
 ```
 
 
-# OLD CODE -------------------------------------------------------------------------------
+# OLD CODE (Initial graphs) -------------------------------------------------------------------------------
 
 ## Q1 - Survey 1&2: 'Please check the box that best describes how much you agree with each statement..." BEFORE & AFTER 
 
@@ -3319,7 +3319,7 @@ ggplot(long_df, aes(x = response, fill = question_id)) +
     panel.background = element_rect(fill = "transparent", color = NA))
 
 # export graph as png file
-ggsave(here("figures", "before_after_statements.png"),
+ggsave(here("figures", "old figures", "before_after_statements.png"),
        width = 14,
        height = 8,
        units = "in",
@@ -3364,7 +3364,7 @@ ggplot(long_df2, aes(x = response, fill = question_id)) +
     panel.spacing = unit(1.5, "lines"))
 
 # export graph as png file
-ggsave(here("figures", "before_after_statements3.png"),
+ggsave(here("figures", "old figures", "before_after_statements3.png"),
        width = 12,
        height = 5,
        units = "in",
@@ -3475,7 +3475,7 @@ ggplot(count_reasons,
                                    hjust = 0))
 
 # export graph as png file
-ggsave(here("figures", "top_reason_for_attending.png"),
+ggsave(here("figures", "old figures", "top_reason_for_attending.png"),
        width = 10,
        height = 5,
        units = "in")
@@ -3530,7 +3530,7 @@ ggplot(count_consumption,
         axis.text.y = element_text(size = 11))
 
 # export graph as png file
-ggsave(here("figures", "seafood_consumption_frequency.png"),
+ggsave(here("figures", "old figures", "seafood_consumption_frequency.png"),
        width = 10,
        height = 5,
        units = "in")
@@ -3635,7 +3635,7 @@ ggplot(count_purchase_habits,
         axis.text.y = element_text(size = 11))
 
 # export graph as png file
-ggsave(here("figures", "change_in_seafood_purchases.png"),
+ggsave(here("figures", "old figures", "change_in_seafood_purchases.png"),
        width = 10,
        height = 5,
        units = "in")
