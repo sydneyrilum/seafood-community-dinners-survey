@@ -1695,8 +1695,7 @@ confidence_plot <- confidence_plot +
 confidence_plot
 ```
 ```{r}
-ggsave(
-  "confidence_over_time.png",
+ggsave(filename = here("figures", "3 confidence_over_time.png"),
   plot = confidence_plot,
   width = 13,
   height = 8,
