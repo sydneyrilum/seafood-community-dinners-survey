@@ -1411,19 +1411,7 @@ print(connections_df)
 
 ### Q14: Please check the box that best describes how much you agree with each statement BEFORE participating in the Seafood Community Dinner.
 
-```{r}
-
-```
-
-
-
-
-
-############################## organize below....
-
-
-NEWWWWW HELPPPP
-
+## First, GRAPH THIS QUESTION aross all 3 surveys...
 
 ```{r}
 compare_stmts <- combined_surveys %>% 
@@ -1719,81 +1707,1082 @@ ggsave(
 ```
 
 
+## Now, graph Q14 for only first survey
 
-
-
-DELETE
 ```{r}
-# Shared positioning keeps the dots and their labels aligned
-dot_position <- position_dodge(width = 0.65)
+pre_statements <- combined_surveys %>% 
+  select(id,
+         `pre 'I can explain what farming food in the ocean is to others.'`,
+         `pre 'I can explain what the term 'sustainable seafood' means.'`,
+         `pre 'I am confident in my ability to select seafood.'`,
+         `pre 'I am confident in my ability to safely store seafood.'`,
+         `pre 'I am confident in my ability to prepare and cook seafood.'`)
 
-confidence_plot <- ggplot(
-  confidence_summary,
+### note need to run compare stmts code below to run this code
+
+response_levels <- c(
+  "strongly disagree",
+  "somewhat disagree",
+  "neutral",
+  "somewhat agree",
+  "strongly agree"
+)
+
+# Keep baseline responses for people in the pre-survey
+baseline_data <- confidence_long %>%
+  filter(as.character(time) == "Before") %>%
+  semi_join(
+    pre_survey %>% distinct(id),
+    by = "id"
+  )
+
+# Check for conflicting answers in repeated records
+conflicts <- baseline_data %>%
+  group_by(id, statement) %>%
+  summarise(
+    n_answers = n_distinct(response, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  filter(n_answers > 1)
+
+if (nrow(conflicts) > 0) {
+  stop("Some IDs have conflicting baseline answers; inspect conflicts.")
+}
+
+# Combine repeated records, keeping the nonmissing answer
+baseline_data <- baseline_data %>%
+  group_by(id, statement) %>%
+  summarise(
+    response = first(
+      response[!is.na(response)],
+      default = NA_character_
+    ),
+    .groups = "drop"
+  )
+
+# Count answered and missing responses for each statement
+baseline_counts <- baseline_data %>%
+  group_by(statement) %>%
+  summarise(
+    total = n(),
+    answered = sum(!is.na(response)),
+    missing = sum(is.na(response)),
+    .groups = "drop"
+  )
+
+print(baseline_counts)
+
+# Summarize all five response categories
+baseline_summary <- baseline_data %>%
+  filter(!is.na(response)) %>%
+  count(statement, response, name = "n") %>%
+  complete(
+    statement,
+    response = response_levels,
+    fill = list(n = 0)
+  ) %>%
+  left_join(baseline_counts, by = "statement") %>%
+  mutate(
+    response = factor(response, levels = response_levels),
+    percent = if_else(answered > 0, n / answered, NA_real_),
+
+    # Label segments of at least 5% to prevent crowding
+    label = if_else(
+      !is.na(percent) & percent >= 0.05,
+      scales::percent(percent, accuracy = 1),
+      ""
+    )
+  )
+
+# Add per-statement response counts to the y-axis labels
+baseline_axis_labels <- baseline_counts %>%
+  mutate(
+    axis_label = paste0(
+      statement, "\n",
+      answered, "/", total, " answered; ",
+      missing, " missing"
+    )
+  )
+
+statement_labels <- setNames(
+  baseline_axis_labels$axis_label,
+  as.character(baseline_axis_labels$statement)
+)
+
+baseline_plot <- ggplot(
+  baseline_summary,
   aes(
     x = percent,
     y = fct_rev(statement),
-    color = time,
-    group = time
+    fill = response
   )
 ) +
-  geom_point(
-    position = dot_position,
-    size = 3.5
+  geom_col(
+    width = 0.65,
+    position = position_stack(reverse = TRUE)
   ) +
   geom_text(
     aes(label = label),
-    position = dot_position,
-    hjust = -0.15,
-    size = 3.3,
-    show.legend = FALSE
+    position = position_stack(vjust = 0.5, reverse = TRUE),
+    size = 3.8,
+    color = "black"
   ) +
-  scale_color_manual(
+  scale_fill_manual(
     values = c(
-      "Before" = "#6B7280",
-      "After" = "#287D8E",
-      "Follow-up" = "#C76B29"
-    )
+      "strongly disagree" = "#D98C56",
+      "somewhat disagree" = "#F0C7A8",
+      "neutral" = "#E2E2E2",
+      "somewhat agree" = "#A7CFD5",
+      "strongly agree" = "#4E9FAA"
+    ),
+    breaks = response_levels,
+    labels = c(
+      "Strongly disagree",
+      "Somewhat disagree",
+      "Neutral",
+      "Somewhat agree",
+      "Strongly agree"
+    ),
+    drop = FALSE
   ) +
+  scale_y_discrete() +
   scale_x_continuous(
-    limits = c(0, 1.30),
     breaks = seq(0, 1, 0.25),
     labels = scales::label_percent(accuracy = 1),
-    expand = expansion(mult = c(0.02, 0))
+    expand = expansion(mult = c(0, 0))
   ) +
   labs(
-    title = "Seafood understanding and confidence over time",
-    subtitle = "Percentage selecting Somewhat Agree or Strongly Agree",
-    x = "Percentage agreeing",
+    title = "Seafood Understanding and Confidence",
+    subtitle = "Before the community dinner",
+    x = "Percentage of respondents",
     y = NULL,
-    color = NULL,
-    caption = paste0(
-      if (matched_only) {
-        paste0(
-          "For each statement, includes only respondents answering at all three time points.\n",
-          "Matched samples may differ between statements."
-        )
-      } else {
-        paste0(
-          "Includes all available answers at each time point; samples may differ.\n",
-          "Missing answers excluded."
-        )
-      },
-      " Labels show percentage agreeing and number answering (n)."
+    fill = NULL,
+    caption = paste(
+      "n = 83-84 for each statement. Percentages exclude missing responses.",
+      "Segments below 5% are shown without labels.",
+      sep = "\n"
     )
+  ) +
+  guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
+  theme_minimal(base_size = 12) +
+  theme(
+    legend.position = "bottom",
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.text.y = element_text(color = "black"),
+    plot.title = element_text(face = "bold", size = 16),
+    plot.caption = element_text(
+      hjust = 0,
+      margin = margin(t = 12)
+    ),
+    plot.margin = margin(15, 20, 15, 15)
+  )
+
+baseline_plot
+```
+
+```{r}
+ggsave(filename = here("figures", "1 confidence_before_dinner.png"),
+  plot = baseline_plot,
+  width = 13,
+  height = 7,
+  dpi = 300,
+  bg = "white"
+)
+```
+
+
+## Survey 2 --------------------------------------------
+
+now graph pre and post dinner survey answers to the same statements...
+### Q3: Please check the box that best describes how much you agree with each statement AFTER participating in the Seafood Community Dinner.
+
+```{r}
+library(tidyverse)
+
+response_levels <- c(
+  "strongly disagree",
+  "somewhat disagree",
+  "neutral",
+  "somewhat agree",
+  "strongly agree"
+)
+
+# Keep only Before and After
+pre_post_data <- confidence_long %>%
+  filter(as.character(time) %in% c("Before", "After")) %>%
+  mutate(
+    time = factor(
+      as.character(time),
+      levels = c("Before", "After")
+    ),
+    response = na_if(str_to_lower(str_squish(response)), "")
+  )
+
+# Check response labels
+unexpected <- setdiff(
+  na.omit(pre_post_data$response),
+  response_levels
+)
+
+if (length(unexpected) > 0) {
+  stop("Unexpected response labels: ", paste(unexpected, collapse = "; "))
+}
+
+# Check for conflicting answers in repeated records
+conflicts <- pre_post_data %>%
+  filter(!is.na(response)) %>%
+  group_by(id, statement, time) %>%
+  summarise(
+    n_answers = n_distinct(response),
+    .groups = "drop"
+  ) %>%
+  filter(n_answers > 1)
+
+if (nrow(conflicts) > 0) {
+  stop("Some IDs have conflicting answers; inspect conflicts.")
+}
+
+# Keep one answer per respondent, statement, and time point
+# Missing responses are excluded from percentage calculations
+pre_post_answers <- pre_post_data %>%
+  filter(!is.na(response)) %>%
+  distinct(id, statement, time, response)
+
+# Count answers and retain all five response categories
+pre_post_summary <- pre_post_answers %>%
+  count(statement, time, response, name = "n") %>%
+  complete(
+    statement,
+    time,
+    response = response_levels,
+    fill = list(n = 0)
+  ) %>%
+  group_by(statement, time) %>%
+  mutate(
+    n_answered = sum(n),
+    percent = if_else(n_answered > 0, n / n_answered, NA_real_)
+  ) %>%
+  ungroup() %>%
+  mutate(
+    response = factor(response, levels = response_levels),
+    label = if_else(
+      !is.na(percent) & percent >= 0.05,
+      scales::percent(percent, accuracy = 1),
+      ""
+    )
+  )
+
+# Sample sizes for the caption
+pre_post_sizes <- pre_post_summary %>%
+  distinct(statement, time, n_answered) %>%
+  group_by(time) %>%
+  summarise(
+    n_min = min(n_answered),
+    n_max = max(n_answered),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    text = paste0(
+      time, ": n = ",
+      if_else(
+        n_min == n_max,
+        as.character(n_min),
+        paste0(n_min, "–", n_max)
+      )
+    )
+  )
+
+# Plot: one panel per statement, two stacked bars per panel
+pre_post_plot <- ggplot(
+  pre_post_summary,
+  aes(
+    x = percent,
+    y = time,
+    fill = response
+  )
+) +
+  geom_col(
+    width = 0.65,
+    position = position_stack(reverse = TRUE),
+    orientation = "y"
+  ) +
+  geom_text(
+    aes(label = label),
+    position = position_stack(vjust = 0.5, reverse = TRUE),
+    size = 4.8,
+    color = "black"
+  ) +
+  facet_wrap(
+    ~ statement,
+    ncol = 1,
+    labeller = label_value
+  ) +
+  scale_y_discrete(
+    limits = c("After", "Before")
+  ) +
+  scale_x_continuous(
+    breaks = seq(0, 1, 0.25),
+    labels = scales::label_percent(accuracy = 1),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  scale_fill_manual(
+    values = c(
+      "strongly disagree" = "#D98C56",
+      "somewhat disagree" = "#F0C7A8",
+      "neutral" = "#E2E2E2",
+      "somewhat agree" = "#A7CFD5",
+      "strongly agree" = "#4E9FAA"
+    ),
+    breaks = response_levels,
+    labels = c(
+      "Strongly disagree",
+      "Somewhat disagree",
+      "Neutral",
+      "Somewhat agree",
+      "Strongly agree"
+    ),
+    drop = FALSE
+  ) +
+  labs(
+    title = "Seafood Understanding and Confidence",
+    subtitle = "Before and immediately after the community dinner",
+    x = "Percentage of respondents",
+    y = NULL,
+    fill = NULL,
+    caption = paste0(
+      paste(pre_post_sizes$text, collapse = "  |  "),
+      "; sample sizes may vary by statement.\n",
+      "\nPercentages exclude missing answers. Segments below 5% are unlabeled."
+    )
+  ) +
+  guides(
+    fill = guide_legend(nrow = 1, byrow = TRUE)
   ) +
   theme_minimal(base_size = 12) +
   theme(
-    legend.position = "top",
+    legend.position = "bottom",
+    panel.grid.major.y = element_blank(),
     panel.grid.minor = element_blank(),
+    strip.text = element_text(
+      face = "bold",
+      size = 12,
+      hjust = 0,
+      margin = margin(t = 5, b = 5)
+    ),
+    panel.spacing.y = grid::unit(0.8, "lines"),
     axis.text.y = element_text(color = "black"),
-    plot.title = element_text(face = "bold"),
-    plot.caption = element_text(hjust = 0)
+    plot.title = element_text(face = "bold", size = 18),
+    plot.subtitle = element_text(margin = margin(b = 12)),
+    plot.caption = element_text(
+      hjust = 0,
+      size = 10,
+      margin = margin(t = 12)
+    ),
+    plot.margin = margin(15, 20, 15, 15)
   )
 
-confidence_plot
+pre_post_plot
 ```
 
-Survey 3: “Have your seafood purchasing habits changed?”
+```{r}
+ggsave(filename = here("figures", "1 confidence_before_after.png"),
+  plot = pre_post_plot,
+  width = 12,
+  height = 10,
+  dpi = 300,
+  bg = "white"
+)
+```
+
+second version of graph with full statement instead of summarized label
+```{r}
+full_statement_labels <- c(
+  "Explain ocean farming" =
+    "I can explain what farming food in the ocean is to others.",
+  "Explain sustainable seafood" =
+    "I can explain what the term 'sustainable seafood' means.",
+  "Select seafood" =
+    "I am confident in my ability to select seafood.",
+  "Safely store seafood" =
+    "I am confident in my ability to safely store seafood.",
+  "Prepare and cook seafood" =
+    "I am confident in my ability to prepare and cook seafood."
+)
+
+# Create a separate version with full statements
+pre_post_plot_full <- pre_post_plot +
+  facet_wrap(
+    ~ statement,
+    ncol = 1,
+    labeller = as_labeller(
+      full_statement_labels,
+      default = label_wrap_gen(width = 85)
+    )
+  ) +
+  theme(
+    strip.text = element_text(
+      size = 15,
+      face = "bold",
+      hjust = 0,
+      margin = margin(t = 6, b = 10)
+    ),
+    axis.text.y = element_text(size = 13),  # Before / After
+    axis.text.x = element_text(size = 12),  # Axis percentages
+    axis.title.x = element_text(size = 14),
+    legend.text = element_text(size = 12),
+    plot.caption = element_text(size = 11)
+  )
+
+pre_post_plot_full
+```
+
+```{r}
+ggsave(filename = here("figures", "1 confidence_before_after_full_statements.png"),
+  plot = pre_post_plot_full,
+  width = 13,
+  height = 11,
+  dpi = 300,
+  bg = "white"
+)
+```
+
+
+### Q4: "As a result of what you’ve learned at the Seafood Community Dinner, how do you anticipate your seafood purchasing habits might change? Please select all that apply."
+three answer options:
+- I'm interested in buying more seafood
+- I'm interested in buying more local sustainable seafood
+- I don't anticipate this will change my seafood purchasing habits
+
+
+```{r}
+purchase_habits <- post_survey1 %>%
+  select(survey2_date, id, anticipated_change_in_seafood_purchase_habits)
+```
+
+```{r}
+# Clean responses
+purchase_intent_data <- purchase_habits %>%
+  transmute(
+    respondent = row_number(),
+    answer = as.character(
+      anticipated_change_in_seafood_purchase_habits
+    ) %>%
+      str_replace_all("[\u2018\u2019]", "'") %>%
+      str_squish() %>%
+      na_if("")
+  )
+
+# Count respondents before separating multiple selections
+n_total_intent <- nrow(purchase_intent_data)
+n_answered_intent <- sum(!is.na(purchase_intent_data$answer))
+n_missing_intent <- n_total_intent - n_answered_intent
+
+tibble(
+  total_respondents = n_total_intent,
+  answered = n_answered_intent,
+  did_not_answer = n_missing_intent
+)
+
+if (n_answered_intent == 0) {
+  stop("No answers found for this question.")
+}
+
+# Full response text and shorter graph labels
+intent_labels <- c(
+  "I'm interested in buying more seafood" =
+    "Interested in buying more seafood",
+  "I'm interested in buying more local sustainable seafood" =
+    "Interested in buying more local sustainable seafood",
+  "I don't anticipate this will change my seafood purchasing habits" =
+    "Do not anticipate changing purchasing habits"
+)
+
+# Separate selections
+purchase_intent_long <- purchase_intent_data %>%
+  filter(!is.na(answer)) %>%
+  separate_rows(answer, sep = ",") %>%
+  mutate(answer = str_squish(answer)) %>%
+  distinct(respondent, answer)
+
+# Check for unexpected response wording
+unexpected <- setdiff(
+  purchase_intent_long$answer,
+  names(intent_labels)
+)
+
+if (length(unexpected) > 0) {
+  stop("Unexpected response labels: ", paste(unexpected, collapse = "; "))
+}
+
+# Count each option, including zero selections
+purchase_intent_summary <- purchase_intent_long %>%
+  count(answer, name = "n") %>%
+  complete(
+    answer = names(intent_labels),
+    fill = list(n = 0)
+  ) %>%
+  mutate(
+    category = factor(
+      answer,
+      levels = names(intent_labels),
+      labels = unname(intent_labels)
+    ),
+    percent = n / n_answered_intent,
+    label = paste0(
+      scales::percent(percent, accuracy = 1),
+      " (n = ", n, ")"
+    )
+  )
+
+# Plot
+purchase_intent_plot <- ggplot(
+  purchase_intent_summary,
+  aes(
+    x = percent,
+    y = fct_rev(category),
+    fill = category
+  )
+) +
+  geom_col(width = 0.6) +
+  geom_text(
+    aes(label = label),
+    hjust = -0.15,
+    size = 5.5
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Interested in buying more seafood" = "#4E9FAA",
+      "Interested in buying more local sustainable seafood" = "#287D8E",
+      "Do not anticipate changing purchasing habits" = "#A0A5AD"
+    ),
+    guide = "none"
+  ) +
+  scale_y_discrete(
+    labels = function(x) str_wrap(x, width = 36)
+  ) +
+  scale_x_continuous(
+    limits = c(0, 1.2),
+    breaks = seq(0, 1, 0.25),
+    labels = scales::label_percent(accuracy = 1),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  labs(
+    title = "Anticipated Changes in Seafood Purchasing",
+    subtitle = "Immediately after the community dinner",
+    x = "Percentage of respondents",
+    y = NULL,
+    caption = paste0(
+      "n = ", n_answered_intent, "\n",
+      "Multiple selections allowed; percentages may total more than 100%.\n"
+    )
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.text.y = element_text(color = "black", size = 15),
+    axis.text.x = element_text(size = 13),
+    axis.title.x = element_text(size = 15),
+    plot.title = element_text(face = "bold", size = 18),
+    plot.subtitle = element_text(margin = margin(b = 12)),
+    plot.caption = element_text(
+      hjust = 0,
+      size = 10,
+      margin = margin(t = 12)
+    ),
+    plot.margin = margin(15, 25, 15, 15)
+  )
+
+purchase_intent_plot
+```
+
+```{r}
+ggsave(filename = here("figures", "2 anticipated_seafood_purchasing.png"),
+  plot = purchase_intent_plot,
+  width = 12,
+  height = 6,
+  dpi = 300,
+  bg = "white"
+)
+```
+
+
+old graphs
+```{#r}
+# split the comma-separated answers into rows, so that each response is its own row
+long_data_purchase_habits <- post_survey1 %>%
+  select(survey2_date, id, anticipated_change_in_seafood_purchase_habits) %>%
+  separate_rows(anticipated_change_in_seafood_purchase_habits, sep = ",") %>%
+  mutate(anticipated_change_in_seafood_purchase_habits = str_trim(anticipated_change_in_seafood_purchase_habits))
+
+# count responses
+count_purchase_habits <- long_data_purchase_habits %>% 
+  count(anticipated_change_in_seafood_purchase_habits,
+        name = "Count") %>% 
+  # re-code & rename response categories
+  mutate(response_short = case_when(
+    anticipated_change_in_seafood_purchase_habits == 
+      "I’m interested in buying more seafood" ~ "Buy more seafood",
+    anticipated_change_in_seafood_purchase_habits == 
+      "I’m interested in buying more local sustainable seafood" ~ "Buy local & sustainable seafood",
+    anticipated_change_in_seafood_purchase_habits == 
+      "I don’t anticipate this will change my seafood purchasing habits" ~ "No change",
+    TRUE ~ anticipated_change_in_seafood_purchase_habits))
+
+# count number of responses
+total_responses <- nrow(long_data_purchase_habits)
+total_responses
+
+# count number of people
+total_people <- nrow(post_survey1)
+total_people
+
+# calculate percentage using number of people (not number of total responses)
+count_purchase_habits <- count_purchase_habits %>%
+  mutate(Percent = round(Count / total_people * 100, 1))
+```
+
+```{#r}
+# graph it
+ggplot(count_purchase_habits, 
+       # order bars from most to least selected
+       aes(x = fct_reorder(response_short, Count), 
+           y = Count,
+           label = Percent)) +
+  geom_col(fill = "#2499cc") +
+  geom_text(aes(label = paste0(Percent, "%")),
+            hjust = -.1) +
+  # prevent text from being chopped at the panel edge
+  coord_flip(clip = "off") +
+  # add ~15% extra space on right side of graph
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  labs(
+    title = "Anticipated Change in Seafood Purchasing Habits",
+    x = NULL,
+    y = "# of Responses") +
+  theme_minimal() +
+  theme(panel.grid.major.x = element_line(color = "grey50", linewidth = 0.4),
+        panel.grid.minor.x = element_line(color = "grey70", linewidth = 0.4),
+        axis.text.y = element_text(size = 11))
+
+# export graph as png file
+ggsave(here("figures", "change_in_seafood_purchases.png"),
+       width = 10,
+       height = 5,
+       units = "in")
+       #bg = "white")
+```
+
+
+### Q5: What parts of the Seafood Community Dinner did you find most helpful? Please select the top 2.
+
+```{r}
+most_helpful <- post_survey1 %>% 
+  select(top2_most_helpful_part_of_community_dinner,
+         top2_most_helpful_part_of_community_dinner_other)
+```
+
+```{r}
+# Shorter labels for the graph
+helpful_labels <- c(
+  "Learning how to safely store and prepare seafood" =
+    "Learning safe seafood storage and preparation",
+  "Learning new recipes to cook seafood" =
+    "Learning new seafood recipes",
+  "Learning about the environmental benefits of local sustainable seafood" =
+    "Learning environmental benefits of local sustainable seafood",
+  "Learning where to find local sustainable seafood" =
+    "Learning where to find local sustainable seafood",
+  "Tasting the seafood" =
+    "Tasting the seafood",
+  "Other, please specify" =
+    "Other"
+)
+
+# Clean responses
+# Assumes one row per respondent
+helpful_data <- most_helpful %>%
+  transmute(
+    respondent = row_number(),
+    answer = na_if(
+      str_squish(
+        as.character(top2_most_helpful_part_of_community_dinner)
+      ),
+      ""
+    )
+  )
+
+# Count respondents before separating selections
+n_total_helpful <- nrow(helpful_data)
+n_answered_helpful <- sum(!is.na(helpful_data$answer))
+n_missing_helpful <- n_total_helpful - n_answered_helpful
+
+tibble(
+  total_respondents = n_total_helpful,
+  answered = n_answered_helpful,
+  did_not_answer = n_missing_helpful
+)
+
+if (n_answered_helpful == 0) {
+  stop("No answers found for this question.")
+}
+
+# Replace the comma-containing Other label before splitting
+helpful_long <- helpful_data %>%
+  filter(!is.na(answer)) %>%
+  mutate(
+    answer = str_replace_all(
+      answer,
+      fixed("Other, please specify"),
+      "Other"
+    )
+  ) %>%
+  separate_rows(answer, sep = ",") %>%
+  mutate(answer = str_squish(answer)) %>%
+  distinct(respondent, answer)
+
+# Identify hand-entered "n/a" explanations
+other_explanations <- most_helpful %>%
+  transmute(
+    respondent = row_number(),
+    other_is_na = coalesce(
+      str_to_lower(
+        str_remove_all(
+          as.character(top2_most_helpful_part_of_community_dinner_other),
+          "\\s+"
+        )
+      ) == "n/a",
+      FALSE
+    )
+  )
+
+# Remove those Other selections, preserving other valid selections
+helpful_long <- helpful_long %>%
+  left_join(other_explanations, by = "respondent") %>%
+  filter(!(answer == "Other" & other_is_na)) %>%
+  select(-other_is_na)
+
+# Recalculate denominator using respondents with valid selections
+n_answered_helpful <- n_distinct(helpful_long$respondent)
+n_missing_helpful <- n_total_helpful - n_answered_helpful
+
+# Rebuild the summary with full original wording
+helpful_summary <- helpful_long %>%
+  count(answer, name = "n") %>%
+  complete(
+    answer = names(helpful_labels),
+    fill = list(n = 0)
+  ) %>%
+  mutate(
+    full_label = if_else(
+      answer == "Other",
+      "Other, please specify",
+      answer
+    ),
+    full_label = fct_reorder(full_label, n),
+    percent = n / n_answered_helpful,
+    label = paste0(
+      scales::percent(percent, accuracy = 1),
+      " (n = ", n, ")"
+    )
+  )
+
+# Match the standardized Other label
+names(helpful_labels)[
+  names(helpful_labels) == "Other, please specify"
+] <- "Other"
+
+# Check for unexpected wording
+unexpected <- setdiff(
+  helpful_long$answer,
+  names(helpful_labels)
+)
+
+if (length(unexpected) > 0) {
+  stop("Unexpected response labels: ", paste(unexpected, collapse = "; "))
+}
+
+# Summarize all options, including zero selections
+helpful_summary <- helpful_long %>%
+  count(answer, name = "n") %>%
+  complete(
+    answer = names(helpful_labels),
+    fill = list(n = 0)
+  ) %>%
+  mutate(
+    category = recode(answer, !!!helpful_labels),
+    category = fct_reorder(category, n),
+    percent = n / n_answered_helpful,
+    label = paste0(
+      scales::percent(percent, accuracy = 1),
+      " (n = ", n, ")"
+    )
+  )
+
+helpful_plot <- ggplot(
+  helpful_summary,
+  aes(x = percent, y = category)
+) +
+  geom_col(
+    fill = "#287D8E",
+    width = 0.65
+  ) +
+  geom_text(
+    aes(label = label),
+    hjust = -0.15,
+    size = 5
+  ) +
+  scale_y_discrete(
+    labels = function(x) str_wrap(x, width = 36)
+  ) +
+  scale_x_continuous(
+    limits = c(0, 1.2),
+    breaks = seq(0, 1, 0.25),
+    labels = scales::label_percent(accuracy = 1),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  labs(
+    title = "Most Helpful Parts of the Community Dinner",
+    subtitle = "Respondents selected their top two",
+    x = "Percentage of respondents",
+    y = NULL,
+    caption = paste0(
+      "n = ", n_answered_helpful, ". ",
+      "Multiple selections allowed; percentages may total more than 100%.\n"
+    )
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.text.y = element_text(color = "black", size = 14),
+    axis.text.x = element_text(size = 12),
+    axis.title.x = element_text(size = 14),
+    plot.title = element_text(face = "bold", size = 18),
+    plot.subtitle = element_text(margin = margin(b = 12)),
+    plot.caption = element_text(
+      hjust = 0,
+      size = 10,
+      margin = margin(t = 12)
+    ),
+    plot.margin = margin(15, 25, 15, 15)
+  )
+
+# Update the current full-text plot
+helpful_plot <- (helpful_plot %+% helpful_summary) +
+  labs(
+    caption = paste0(
+      n_answered_helpful, " of ", n_total_helpful,
+      " respondents provided valid selections; ",
+      n_missing_helpful, " provided none.\n",
+      "Multiple selections allowed; percentages may total more than 100%.\n",
+      "'Other' selections with written explanations of 'n/a' were excluded."
+    )
+  )
+
+# Keep full original wording, ordered by count
+helpful_summary <- helpful_summary %>%
+  mutate(
+    full_label = if_else(
+      answer == "Other",
+      "Other, please specify",
+      answer
+    ),
+    full_label = fct_reorder(full_label, n)
+  )
+
+# Update data, y-axis wording, and x-axis range
+helpful_plot <- (helpful_plot %+% helpful_summary) +
+  aes(y = full_label) +
+  scale_y_discrete(
+    labels = function(x) str_wrap(x, width = 38)
+  ) +
+  scale_x_continuous(
+    limits = c(0, 0.70),
+    breaks = seq(0, 0.70, 0.10),
+    labels = scales::label_percent(accuracy = 1),
+    expand = expansion(mult = c(0, 0))
+  )
+
+helpful_plot
+```
+
+```{r}
+ggsave(filename = here("figures", "2 most_helpful_dinner_components.png"),
+  plot = helpful_plot,
+  width = 13,
+  height = 8,
+  dpi = 300,
+  bg = "white"
+)
+```
+
+Other: "Learning about the dangers of unsustainable seafood."
+
+
+### Q6: Please rate your overall experience with the Seafood Community Dinner. 
+
+```{r}
+rate_experience <- post_survey1 %>% 
+  select(overall_rating_of_community_dinner)
+```
+
+```{r}
+rating_levels <- c(
+  "Very satisfied",
+  "Somewhat satisfied",
+  "Neither satisfied nor dissatisfied",
+  "Somewhat dissatisfied",
+  "Very dissatisfied"
+)
+
+# Clean responses; assumes one row per respondent
+rating_data <- rate_experience %>%
+  transmute(
+    rating = na_if(
+      str_squish(as.character(overall_rating_of_community_dinner)),
+      ""
+    )
+  )
+
+# Check response wording
+unexpected <- setdiff(
+  na.omit(rating_data$rating),
+  rating_levels
+)
+
+if (length(unexpected) > 0) {
+  stop("Unexpected response labels: ", paste(unexpected, collapse = "; "))
+}
+
+# Count answered and missing responses
+n_total_rating <- nrow(rating_data)
+n_answered_rating <- sum(!is.na(rating_data$rating))
+n_missing_rating <- n_total_rating - n_answered_rating
+
+tibble(
+  total_respondents = n_total_rating,
+  answered = n_answered_rating,
+  did_not_answer = n_missing_rating
+)
+
+if (n_answered_rating == 0) {
+  stop("No answers found for this question.")
+}
+
+# Summarize, retaining categories with zero responses
+rating_summary <- rating_data %>%
+  filter(!is.na(rating)) %>%
+  count(rating, name = "n") %>%
+  complete(
+    rating = rating_levels,
+    fill = list(n = 0)
+  ) %>%
+  mutate(
+    rating = factor(rating, levels = rating_levels),
+    percent = n / n_answered_rating,
+    label = paste0(
+      scales::percent(percent, accuracy = 1),
+      " (n = ", n, ")"
+    )
+  )
+
+rating_plot <- ggplot(
+  rating_summary,
+  aes(
+    x = percent,
+    y = fct_rev(rating),
+    fill = rating
+  )
+) +
+  geom_col(width = 0.65) +
+  geom_text(
+    aes(label = label),
+    hjust = -0.12,
+    size = 5
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Very satisfied" = "#287D8E",
+      "Somewhat satisfied" = "#A7CFD5",
+      "Neither satisfied nor dissatisfied" = "#E2E2E2",
+      "Somewhat dissatisfied" = "#F0C7A8",
+      "Very dissatisfied" = "#D98C56"
+    ),
+    guide = "none"
+  ) +
+  scale_y_discrete(
+    labels = function(x) str_wrap(x, width = 34)
+  ) +
+  scale_x_continuous(
+    breaks = seq(0, 1, 0.25),
+    labels = scales::label_percent(accuracy = 1),
+    expand = expansion(mult = c(0, 0.22))
+  ) +
+  labs(
+    title = "Overall Experience with the Community Dinner",
+    subtitle = "Immediately after the dinner",
+    x = "Percentage of respondents",
+    y = NULL,
+    caption = paste0(
+      "n = ", n_answered_rating, " ",
+      "One response allowed."
+    )
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.text.y = element_text(color = "black", size = 14),
+    axis.text.x = element_text(size = 12),
+    axis.title.x = element_text(size = 14),
+    plot.title = element_text(face = "bold", size = 18),
+    plot.subtitle = element_text(margin = margin(b = 12)),
+    plot.caption = element_text(
+      hjust = 0,
+      size = 11,
+      margin = margin(t = 12)
+    ),
+    plot.margin = margin(15, 25, 15, 15)
+  )
+
+rating_plot
+```
+
+```{r}
+ggsave(filename = here("figures", "2 overall_dinner_experience.png"),
+  plot = rating_plot,
+  width = 11,
+  height = 7,
+  dpi = 300,
+  bg = "white"
+)
+```
+
+
+### Q7: Please explain your answer to the previous question.
+
+```{r}
+rate_experience_explaination <- post_survey1 %>% 
+  select(overall_rating_of_community_dinner_explaination) %>% 
+  filter(
+    !is.na(overall_rating_of_community_dinner_explaination),
+    !str_to_lower(
+      str_trim(overall_rating_of_community_dinner_explaination)
+    ) %in% c("n/a", "")
+  )
+```
+
+
+## Survey 3 --------------------------------------------
+
+### Q3: Please check the box that best describes how much you agree with each statement TWO WEEKS AFTER participating in the Seafood Community Dinner.
+(see comparison graph made in survey 1 section)
+
+### Q4: As a result of what you learned at the Seafood Community Dinner, have your seafood purchasing habits changed? Please select all that apply.
+
+“Have your seafood purchasing habits changed?”
 (Purchasing behavior at follow-up survey)
 ```{r}
 purchase_habits_followup <- combined_surveys %>% 
@@ -1957,8 +2946,7 @@ purchase_plot
 ```
 
 ```{r}
-ggsave(
-  "purchasing_at_followup.png",
+ggsave(filename = here("figures", "2 purchasing_at_followup.png"),
   plot = purchase_plot,
   width = 12,
   height = 7,
@@ -1968,98 +2956,250 @@ ggsave(
 ```
 
 
+### Q5: What parts of the Seafood Community Dinner did you find most helpful? Please select the top 2.
 
-
-
-
-
-
-
-## Survey 2 --------------------------------------------
-
-
-### Q????: "As a result of what you’ve learned at the Seafood Community Dinner, how do you anticipate your seafood purchasing habits might change? Please select all that apply."
-three answer options:
-- I'm interested in buying more seafood
-- I'm interested in buying more local sustainable seafood
-- I don't anticipate this will change my seafood purchasing habits
 
 ```{r}
-# split the comma-separated answers into rows, so that each response is its own row
-long_data_purchase_habits <- post_survey1 %>%
-  select(survey2_date, id, anticipated_change_in_seafood_purchase_habits) %>%
-  separate_rows(anticipated_change_in_seafood_purchase_habits, sep = ",") %>%
-  mutate(anticipated_change_in_seafood_purchase_habits = str_trim(anticipated_change_in_seafood_purchase_habits))
-
-# count responses
-count_purchase_habits <- long_data_purchase_habits %>% 
-  count(anticipated_change_in_seafood_purchase_habits,
-        name = "Count") %>% 
-  # re-code & rename response categories
-  mutate(response_short = case_when(
-    anticipated_change_in_seafood_purchase_habits == 
-      "I’m interested in buying more seafood" ~ "Buy more seafood",
-    anticipated_change_in_seafood_purchase_habits == 
-      "I’m interested in buying more local sustainable seafood" ~ "Buy local & sustainable seafood",
-    anticipated_change_in_seafood_purchase_habits == 
-      "I don’t anticipate this will change my seafood purchasing habits" ~ "No change",
-    TRUE ~ anticipated_change_in_seafood_purchase_habits))
-
-# count number of responses
-total_responses <- nrow(long_data_purchase_habits)
-total_responses
-
-# count number of people
-total_people <- nrow(post_survey1)
-total_people
-
-# calculate percentage using number of people (not number of total responses)
-count_purchase_habits <- count_purchase_habits %>%
-  mutate(Percent = round(Count / total_people * 100, 1))
+most_helpful2 <- post_survey2 %>% 
+  select(top2_helpful_aspects_from_event,
+         top2_helpful_aspects_from_event_other)
 ```
 
 ```{r}
-# graph it
-ggplot(count_purchase_habits, 
-       # order bars from most to least selected
-       aes(x = fct_reorder(response_short, Count), 
-           y = Count,
-           label = Percent)) +
-  geom_col(fill = "#2499cc") +
-  geom_text(aes(label = paste0(Percent, "%")),
-            hjust = -.1) +
-  # prevent text from being chopped at the panel edge
-  coord_flip(clip = "off") +
-  # add ~15% extra space on right side of graph
-  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+# Shorter labels for the graph
+helpful_labels2 <- c(
+  "Learning how to safely store and prepare seafood" =
+    "Learning safe seafood storage and preparation",
+  "Learning new recipes to cook seafood" =
+    "Learning new seafood recipes",
+  "Learning about the environmental benefits of local sustainable seafood" =
+    "Learning environmental benefits of local sustainable seafood",
+  "Learning where to find local sustainable seafood" =
+    "Learning where to find local sustainable seafood",
+  "Tasting the seafood" =
+    "Tasting the seafood",
+  "Other, please specify" =
+    "Other"
+)
+
+# Clean responses
+# Assumes one row per respondent
+helpful_data2 <- most_helpful2 %>%
+  transmute(
+    respondent = row_number(),
+    answer = na_if(
+      str_squish(
+        as.character(top2_helpful_aspects_from_event)
+      ),
+      ""
+    )
+  )
+
+# Count respondents before separating selections
+n_total_helpful <- nrow(helpful_data)
+n_answered_helpful <- sum(!is.na(helpful_data$answer))
+n_missing_helpful <- n_total_helpful - n_answered_helpful
+
+tibble(
+  total_respondents = n_total_helpful,
+  answered = n_answered_helpful,
+  did_not_answer = n_missing_helpful
+)
+
+if (n_answered_helpful == 0) {
+  stop("No answers found for this question.")
+}
+
+# Replace the comma-containing Other label before splitting
+helpful_long2 <- helpful_data2 %>%
+  filter(!is.na(answer)) %>%
+  mutate(
+    answer = str_replace_all(
+      answer,
+      fixed("Other, please specify"),
+      "Other"
+    )
+  ) %>%
+  separate_rows(answer, sep = ",") %>%
+  mutate(answer = str_squish(answer)) %>%
+  distinct(respondent, answer)
+
+# Identify hand-entered "n/a" explanations
+other_explanations2 <- most_helpful2 %>%
+  transmute(
+    respondent = row_number(),
+    other_is_na = coalesce(
+      str_to_lower(
+        str_remove_all(
+          as.character(top2_helpful_aspects_from_event),
+          "\\s+"
+        )
+      ) == "n/a",
+      FALSE
+    )
+  )
+
+# Remove those Other selections, preserving other valid selections
+helpful_long2 <- helpful_long2 %>%
+  left_join(other_explanations, by = "respondent") %>%
+  filter(!(answer == "Other" & other_is_na)) %>%
+  select(-other_is_na)
+
+# Recalculate denominator using respondents with valid selections
+n_answered_helpful <- n_distinct(helpful_long2$respondent)
+n_missing_helpful <- n_total_helpful - n_answered_helpful
+
+# Rebuild the summary with full original wording
+helpful_summary2 <- helpful_long2 %>%
+  count(answer, name = "n") %>%
+  complete(
+    answer = names(helpful_labels2),
+    fill = list(n = 0)
+  ) %>%
+  mutate(
+    full_label = if_else(
+      answer == "Other",
+      "Other, please specify",
+      answer
+    ),
+    full_label = fct_reorder(full_label, n),
+    percent = n / n_answered_helpful,
+    label = paste0(
+      scales::percent(percent, accuracy = 1),
+      " (n = ", n, ")"
+    )
+  )
+
+
+# Match the standardized Other label
+names(helpful_labels2)[
+  names(helpful_labels2) == "Other, please specify"
+] <- "Other"
+
+# Check for unexpected wording
+unexpected <- setdiff(
+  helpful_long2$answer,
+  names(helpful_labels2)
+)
+
+if (length(unexpected) > 0) {
+  stop("Unexpected response labels: ", paste(unexpected, collapse = "; "))
+}
+
+# Summarize all options, including zero selections
+helpful_summary2 <- helpful_long2 %>%
+  count(answer, name = "n") %>%
+  complete(
+    answer = names(helpful_labels2),
+    fill = list(n = 0)
+  ) %>%
+  mutate(
+    category = recode(answer, !!!helpful_labels2),
+    category = fct_reorder(category, n),
+    percent = n / n_answered_helpful,
+    label = paste0(
+      scales::percent(percent, accuracy = 1),
+      " (n = ", n, ")"
+    )
+  )
+
+helpful_plot2 <- ggplot(
+  helpful_summary2,
+  aes(x = percent, y = category)
+) +
+  geom_col(
+    fill = "#287D8E",
+    width = 0.65
+  ) +
+  geom_text(
+    aes(label = label),
+    hjust = -0.15,
+    size = 5
+  ) +
+  scale_y_discrete(
+    labels = function(x) str_wrap(x, width = 36)
+  ) +
+  scale_x_continuous(
+    limits = c(0, 1.2),
+    breaks = seq(0, 1, 0.25),
+    labels = scales::label_percent(accuracy = 1),
+    expand = expansion(mult = c(0, 0))
+  ) +
   labs(
-    title = "Anticipated Change in Seafood Purchasing Habits",
-    x = NULL,
-    y = "# of Responses") +
-  theme_minimal() +
-  theme(panel.grid.major.x = element_line(color = "grey50", linewidth = 0.4),
-        panel.grid.minor.x = element_line(color = "grey70", linewidth = 0.4),
-        axis.text.y = element_text(size = 11))
+    title = "Most Helpful Parts of the Community Dinner",
+    subtitle = "Respondents selected their top two (2 weeks after community dinner)",
+    x = "Percentage of respondents",
+    y = NULL,
+    caption = paste0(
+      "n = ", n_answered_helpful, ". ",
+      "Multiple selections allowed; percentages may total more than 100%.\n"
+    )
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.text.y = element_text(color = "black", size = 14),
+    axis.text.x = element_text(size = 12),
+    axis.title.x = element_text(size = 14),
+    plot.title = element_text(face = "bold", size = 18),
+    plot.subtitle = element_text(margin = margin(b = 12)),
+    plot.caption = element_text(
+      hjust = 0,
+      size = 10,
+      margin = margin(t = 12)
+    ),
+    plot.margin = margin(15, 25, 15, 15)
+  )
 
-# export graph as png file
-ggsave(here("figures", "change_in_seafood_purchases.png"),
-       width = 10,
-       height = 5,
-       units = "in")
-       #bg = "white")
+# Update the current full-text plot
+helpful_plot2 <- (helpful_plot2 %+% helpful_summary2) +
+  labs(
+    caption = paste0(
+      "n = ", n_answered_helpful, " ",
+      "Multiple selections allowed; percentages may total more than 100%.\n",
+      "'Other' selections with written explanations of 'n/a' were excluded."
+    )
+  )
+
+# Keep full original wording, ordered by count
+helpful_summary2 <- helpful_summary2 %>%
+  mutate(
+    full_label = if_else(
+      answer == "Other",
+      "Other, please specify",
+      answer
+    ),
+    full_label = fct_reorder(full_label, n)
+  )
+
+# Update data, y-axis wording, and x-axis range
+helpful_plot2 <- (helpful_plot2 %+% helpful_summary2) +
+  aes(y = full_label) +
+  scale_y_discrete(
+    labels = function(x) str_wrap(x, width = 38)
+  )
+
+helpful_plot2
+```
+
+```{r}
+ggsave(filename = here("figures", "3 most_helpful_dinner_components.png"),
+  plot = helpful_plot2,
+  width = 12,
+  height = 8,
+  dpi = 300,
+  bg = "white"
+)
 ```
 
 
+### Q6: Anything else you would like us to know? 
 
-
-
-
-
-## Survey 3 --------------------------------------------
-
-
-
-
+```{r}
+extra <- post_survey2 %>% 
+  select(comments)
+```
 
 
 # OLD CODE -------------------------------------------------------------------------------
