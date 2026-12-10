@@ -2267,13 +2267,13 @@ purchase_intent_plot <- ggplot(
     expand = expansion(mult = c(0, 0))
   ) +
   labs(
-    title = "Anticipated Changes in Seafood Purchasing",
-    subtitle = "Immediately after the community dinner",
+    title = "How do you anticipate your seafood purchasing habits changing?",
     x = "Percentage of respondents",
     y = NULL,
     caption = paste0(
-      "n = ", n_answered_intent, "\n",
-      "Multiple selections allowed; percentages may total more than 100%.\n"
+      "n = ", n_answered_intent, ". ",
+      "Multiple selections allowed; percentages may total more than 100%.\n",
+      "Responses were collected immediately after the community dinner."
     )
   ) +
   theme_minimal(base_size = 13) +
